@@ -2,6 +2,7 @@ import type { LatLng } from '../geo/geometry';
 import { History } from '../model/history';
 import { emptyRoute, type Route } from '../model/route';
 import { DEFAULT_PROFILE } from '../routing/brouter';
+import type { Units } from '../ui/dom';
 
 export type Mode = 'edit' | 'draw' | 'range';
 
@@ -12,6 +13,7 @@ export interface Settings {
   snapPoints: boolean;
   profile: string;
   osKey: string;
+  units: Units;
 }
 
 export interface Reference {
@@ -28,7 +30,7 @@ const SETTINGS_KEY = 'gpxfixer.settings';
 const SESSION_KEY = 'gpxfixer.session';
 
 function loadSettings(): Settings {
-  const defaults: Settings = { autoSnap: true, snapPoints: true, profile: DEFAULT_PROFILE, osKey: '' };
+  const defaults: Settings = { autoSnap: true, snapPoints: true, profile: DEFAULT_PROFILE, osKey: '', units: 'mi' };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
   } catch {

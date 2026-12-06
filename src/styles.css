@@ -789,3 +789,13 @@ kbd {
     padding: 9px 12px;
   }
 }
+
+/* ---------- units ---------- */
+.stats dd.units-toggle {
+  cursor: pointer;
+  text-decoration: underline dotted var(--rule);
+  text-underline-offset: 4px;
+}
+.stats dd.units-toggle:hover {
+  text-decoration-color: var(--ink-2);
+}

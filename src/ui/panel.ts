@@ -2,7 +2,7 @@ import { lineLength, meanDistance } from '../geo/geometry';
 import { routeLength, routeLine, type Route } from '../model/route';
 import type { Store } from '../app/store';
 import type { Coverage } from '../paths/coverage';
-import { $, button, h, km, miles, type Action } from './dom';
+import { $, button, dist, getUnits, h, otherDist, type Action } from './dom';
 
 export interface ReviewHandlers {
   show(i: number): void;
@@ -49,6 +49,11 @@ export class Panel {
     });
     if (window.matchMedia('(max-width: 760px)').matches) card.dataset.collapsed = 'true';
     window.addEventListener('resize', () => this.measure());
+    // Tap the distance to switch between miles and km.
+    $('stats').addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement).closest('.units-toggle')) return;
+      this.store.saveSettings({ units: getUnits() === 'mi' ? 'km' : 'mi' });
+    });
   }
 
   /** Lets the mode bar sit above the bottom sheet on phones. */
@@ -72,7 +77,7 @@ export class Panel {
     const needs = counts.flagged + counts.failed;
 
     $('card-summary').textContent = this.store.hasRoute
-      ? `${km(total)} · ${needs ? `${needs} to check` : counts.straight ? `${counts.straight} straight` : 'all on paths'}`
+      ? `${dist(total)} · ${needs ? `${needs} to check` : counts.straight ? `${counts.straight} straight` : 'all on paths'}`
       : 'Route card';
 
     const stats = $('stats');
@@ -80,8 +85,8 @@ export class Panel {
     const row = (label: string, value: string, cls = '') =>
       stats.append(h('dt', { textContent: label }), h('dd', { textContent: value, class: cls }));
     if (this.store.hasRoute) {
-      row('Distance', `${km(total)}`, 'big');
-      row('', miles(total));
+      row('Distance', dist(total), 'big units-toggle');
+      row('', otherDist(total), 'units-toggle');
       if (this.coverage && this.coverage.total > 0) {
         const c = this.coverage;
         const on = c.metres.footpath + c.metres.bridleway + c.metres.byway;
@@ -101,12 +106,12 @@ export class Panel {
             class: 'breakdown',
             textContent: parts
               .filter(([, m]) => m >= 50)
-              .map(([label, m]) => `${label} ${km(m)}`)
+              .map(([label, m]) => `${label} ${dist(m)}`)
               .join(' · '),
           }),
         );
       }
-      if (r.original.length > 1) row('Before fixing', km(lineLength(r.original)));
+      if (r.original.length > 1) row('Before fixing', dist(lineLength(r.original)));
       row('Points you placed', String(r.anchors.length));
       row('Sections on paths', `${counts.onPaths + counts.recording} of ${segs.length}`);
       if (counts.straight) row('Still straight lines', String(counts.straight));
@@ -168,7 +173,7 @@ export class Panel {
           'div',
           { class: 'where' },
           h('span', { textContent: `Section ${i + 1}` }),
-          h('span', { class: 'km', textContent: `at ${km(ch[i])}` }),
+          h('span', { class: 'km', textContent: `at ${dist(ch[i])}` }),
         ),
         h('p', {
           class: 'note',

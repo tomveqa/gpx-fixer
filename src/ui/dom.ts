@@ -41,10 +41,26 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 3200): 
   toastTimer = window.setTimeout(() => (t.className = 'toast'), ms);
 }
 
-export function km(m: number): string {
-  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+export type Units = 'mi' | 'km';
+let units: Units = 'mi';
+export function setUnits(u: Units): void {
+  units = u;
+}
+export function getUnits(): Units {
+  return units;
 }
 
-export function miles(m: number): string {
-  return `${(m / 1609.344).toFixed(1)} mi`;
+const M_PER_MI = 1609.344;
+const FT_PER_M = 3.28084;
+
+/** A distance in the chosen units: feet/metres when short, else miles/km. */
+export function dist(m: number, u: Units = units): string {
+  if (u === 'km') return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+  const mi = m / M_PER_MI;
+  return mi < 0.1 ? `${Math.round((m * FT_PER_M) / 10) * 10} ft` : `${mi.toFixed(2)} mi`;
+}
+
+/** The same distance in the other unit, for a secondary line. */
+export function otherDist(m: number): string {
+  return dist(m, units === 'mi' ? 'km' : 'mi');
 }

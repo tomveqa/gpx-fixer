@@ -33,7 +33,7 @@ import { RIGHTS_OF_WAY, routeCoverage, type RightOfWay } from './paths/coverage'
 import { defaultTileCache } from './paths/tileCache';
 import { PROFILES, Router } from './routing/brouter';
 import { Snapper } from './routing/snapper';
-import { $, button, h, km, toast, type Action } from './ui/dom';
+import { $, button, dist, getUnits, h, setUnits, toast, type Action } from './ui/dom';
 import { baseName, exportGpx, readFile } from './ui/fileIO';
 import { Panel } from './ui/panel';
 
@@ -46,7 +46,14 @@ const router = new Router();
 // ---------- map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true, tapHold: true }).setView([52.0, 0.9], 11);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
-L.control.scale({ position: 'bottomright', imperial: true }).addTo(map);
+setUnits(store.settings.units);
+let scale: L.Control.Scale | null = null;
+function renderScale(): void {
+  scale?.remove();
+  const mi = store.settings.units === 'mi';
+  scale = L.control.scale({ position: 'bottomright', imperial: mi, metric: !mi }).addTo(map);
+}
+renderScale();
 createPanes(map);
 
 // Keep Leaflet's idea of the map size in step with the layout (fonts loading, phone toolbars, etc).
@@ -258,6 +265,10 @@ const panel = new Panel(store, {
 
 let saveTimer: number | undefined;
 store.subscribe((reason) => {
+  if (store.settings.units !== getUnits()) {
+    setUnits(store.settings.units);
+    renderScale();
+  }
   const r = store.route;
   routeLayer.render(r, store.mode, store.range, store.selectedAnchor);
   if (reason === 'load') {
@@ -306,7 +317,7 @@ function renderRangeBar(): void {
   } else {
     const [a, b] = range.a < range.b ? [range.a, range.b] : [range.b, range.a];
     const len = store.route.segments.slice(a, b).reduce((d, s) => d + lineLengthOf(s.geometry), 0);
-    text.innerHTML = `<b>${b - a} section${b - a === 1 ? '' : 's'} selected</b> (${km(len)}). Drag the yellow handle to move it.`;
+    text.innerHTML = `<b>${b - a} section${b - a === 1 ? '' : 's'} selected</b> (${dist(len)}). Drag the yellow handle to move it.`;
   }
   btns.forEach((btn) => {
     const act = btn.dataset.range;
@@ -626,6 +637,7 @@ $('settings-btn').addEventListener('click', () => {
   $<HTMLInputElement>('set-snappoints').checked = store.settings.snapPoints;
   profileSel.value = store.settings.profile;
   $<HTMLInputElement>('set-oskey').value = store.settings.osKey;
+  $<HTMLSelectElement>('set-units').value = store.settings.units;
   void renderSavedPaths();
   dlg.showModal();
 });
@@ -653,6 +665,7 @@ dlg.addEventListener('close', () => {
     snapPoints: $<HTMLInputElement>('set-snappoints').checked,
     profile: profileSel.value,
     osKey,
+    units: $<HTMLSelectElement>('set-units').value as 'mi' | 'km',
   });
   if (keyChanged) {
     setupLayers();
