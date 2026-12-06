@@ -90,13 +90,19 @@
             <li><i class="k-line k-snapped"></i>Follows paths</li>
             <li><i class="k-line k-straight"></i>Straight line (not fixed yet)</li>
             <li><i class="k-line k-flagged"></i>Changed a lot: check it</li>
-            <li><i class="k-line k-recording"></i>From a recording</li>
+            <li><i class="k-line k-recording"></i>Copied from a recording</li>
+            <li><i class="k-line k-reference"></i>Your recording</li>
             <li><i class="k-line k-ghost"></i>Original route</li>
+            <li><i class="k-edge"></i>Edged yellow: on a public footpath</li>
             <li class="key-gap"><i class="k-way k-footpath"></i>Public footpath</li>
             <li><i class="k-way k-bridleway"></i>Bridleway</li>
             <li><i class="k-way k-byway"></i>Byway</li>
             <li><i class="k-way k-path"></i>Other path</li>
           </ul>
+          <div class="paths-box">
+            <p id="paths-info" class="paths-info"></p>
+            <button id="paths-refresh" type="button">Update footpaths here</button>
+          </div>
           <p class="tips">
             Drag a point to move it. Hold <kbd>Alt</kbd> while dragging to stop it jumping onto a path.
             Right-click a point (or long-press on a phone) to delete it.
@@ -125,6 +131,14 @@
           <input id="set-oskey" type="text" autocomplete="off" spellcheck="false" placeholder="Adds the OS map layer" />
           <small>Free from osdatahub.os.uk. Stored only in this browser.</small>
         </label>
+        <div class="field">
+          <span>Saved footpath data</span>
+          <div class="saved-row">
+            <small id="paths-saved"></small>
+            <button id="paths-clear" type="button" class="danger">Clear all saved footpaths</button>
+          </div>
+          <small>Footpaths are saved so they appear instantly. Areas older than 60 days update on their own.</small>
+        </div>
         <div class="dialog-actions">
           <button value="cancel" type="submit" class="quiet">Cancel</button>
           <button value="save" type="submit" class="primary">Save</button>

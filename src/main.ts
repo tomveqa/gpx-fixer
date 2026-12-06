@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { Store, type Mode } from './app/store';
 import type { LatLng } from './geo/geometry';
 import { GpxError, parseGpx } from './gpx/parse';
-import { baseLayers, PATH_MIN_ZOOM, PathOverlay } from './map/layers';
+import { baseLayers, createPanes, PATH_MIN_ZOOM, PATH_STYLE, PathOverlay } from './map/layers';
 import { RouteLayer } from './map/routeLayer';
 import {
   acceptSegment,
@@ -28,7 +28,9 @@ import {
   straightenRange,
   translateRange,
 } from './model/route';
-import { PathStore } from './paths/overpass';
+import { PathStore, type LoadResult } from './paths/overpass';
+import { RIGHTS_OF_WAY, routeCoverage, type RightOfWay } from './paths/coverage';
+import { defaultTileCache } from './paths/tileCache';
 import { PROFILES, Router } from './routing/brouter';
 import { Snapper } from './routing/snapper';
 import { $, button, h, km, toast, type Action } from './ui/dom';
@@ -38,19 +40,20 @@ import { Panel } from './ui/panel';
 const POINT_SNAP_M = 25;
 
 const store = new Store();
-const paths = new PathStore();
+const paths = new PathStore({ cache: defaultTileCache() });
 const router = new Router();
 
 // ---------- map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true, tapHold: true }).setView([52.0, 0.9], 11);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 L.control.scale({ position: 'bottomright', imperial: true }).addTo(map);
+createPanes(map);
 
 // Keep Leaflet's idea of the map size in step with the layout (fonts loading, phone toolbars, etc).
 new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('map'));
 void document.fonts?.ready.then(() => map.invalidateSize({ pan: false }));
 
-const pathOverlay = new PathOverlay(paths);
+const pathOverlay = new PathOverlay();
 let layerControl: L.Control.Layers | null = null;
 let currentBase: L.TileLayer | null = null;
 
@@ -103,37 +106,132 @@ setupLayers();
 
 // ---------- footpath data ----------
 let pathsTimer: number | undefined;
+let batchTotal = 0;
+let downloading = 0;
+
+/** The chip at the top of the map: download progress, or a hint to zoom in. */
+function renderPathsChip(): void {
+  const chip = $('zoom-hint');
+  if (downloading > 0) {
+    chip.hidden = false;
+    chip.textContent = `Loading footpaths… ${batchTotal - downloading + 1} of ${batchTotal} areas`;
+  } else {
+    chip.hidden = map.getZoom() >= PATH_MIN_ZOOM || !map.hasLayer(pathOverlay.group);
+    chip.textContent = 'Zoom in to see footpaths';
+  }
+}
+paths.onProgress = (n) => {
+  downloading = n;
+  batchTotal = n === 0 ? 0 : Math.max(batchTotal, n);
+  renderPathsChip();
+};
+paths.onTile = (ways) => {
+  pathOverlay.add(ways);
+  pathsChanged();
+};
+paths.onUpdate = () => {
+  pathOverlay.reset(paths.all);
+  pathsChanged();
+};
+
+function pathsLoaded(r: LoadResult): void {
+  if (r.failed) pathsUnavailable();
+}
+
+let pathsInfoTimer: number | undefined;
+function pathsChanged(): void {
+  scheduleCoverage();
+  window.clearTimeout(pathsInfoTimer);
+  pathsInfoTimer = window.setTimeout(renderPathsInfo, 200);
+}
+
 function loadVisiblePaths(): void {
   window.clearTimeout(pathsTimer);
-  const zoomedIn = map.getZoom() >= PATH_MIN_ZOOM;
-  $('zoom-hint').hidden = zoomedIn || !map.hasLayer(pathOverlay.group);
-  if (!zoomedIn) return;
+  renderPathsChip();
+  renderPathsInfo();
+  if (map.getZoom() < PATH_MIN_ZOOM) return;
   pathsTimer = window.setTimeout(() => {
     const b = map.getBounds();
-    paths
-      .load(b.getSouth(), b.getWest(), b.getNorth(), b.getEast())
-      .then((added) => pathOverlay.add(added))
-      .catch(() => pathsUnavailable());
+    void paths.load(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()).then(pathsLoaded);
   }, 250);
 }
-map.on('moveend overlayadd', loadVisiblePaths);
+map.on('moveend overlayadd overlayremove', loadVisiblePaths);
 
 let warnedPaths = false;
 function pathsUnavailable(): void {
   if (warnedPaths) return;
   warnedPaths = true;
-  toast('The footpath overlay is unavailable right now (the free server is busy). Snapping still works.', 'info', 6000);
+  toast('Some footpaths couldn’t be downloaded (the free server is busy). Snapping still works.', 'info', 6000);
+}
+
+function routeBox(points: LatLng[]): [number, number, number, number] {
+  const b = L.latLngBounds(points.map((p) => [p.lat, p.lon] as L.LatLngTuple)).pad(0.05);
+  return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
 }
 
 function loadPathsAround(points: LatLng[]): void {
   if (points.length === 0) return;
-  const b = L.latLngBounds(points.map((p) => [p.lat, p.lon] as L.LatLngTuple)).pad(0.05);
-  paths
-    .load(b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), 30)
-    .then((added) => pathOverlay.add(added))
-    .catch(() => {
-      /* overlay is a nice-to-have; snapping still works through the router */
-    });
+  void paths.load(...routeBox(points), 30).then(pathsLoaded);
+}
+
+/** The area footpath info and "Update" refer to: the open route, else what's on screen. */
+function footpathArea(): [number, number, number, number] | null {
+  if (store.hasRoute) return routeBox(store.route.anchors);
+  if (map.getZoom() < PATH_MIN_ZOOM) return null;
+  const b = map.getBounds();
+  return [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+}
+
+function renderPathsInfo(): void {
+  const area = footpathArea();
+  const oldest = area ? paths.oldestIn(...area) : null;
+  $('paths-info').textContent =
+    oldest === null
+      ? 'Footpaths for this area aren’t downloaded yet.'
+      : `Footpaths downloaded ${new Date(oldest).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.`;
+}
+
+$('paths-refresh').addEventListener('click', async () => {
+  const area = footpathArea();
+  if (!area) {
+    toast('Zoom in on the area you want to update first.');
+    return;
+  }
+  const btn = $<HTMLButtonElement>('paths-refresh');
+  btn.disabled = true;
+  btn.textContent = 'Updating…';
+  try {
+    const n = await paths.refresh(...area);
+    toast(`Footpaths updated (${n} area${n === 1 ? '' : 's'}).`);
+  } catch (e) {
+    toast(
+      e instanceof Error && e.message.startsWith('Zoom')
+        ? e.message
+        : 'Couldn’t reach the footpath servers. Your saved footpaths are still shown; try again later.',
+      'error',
+      6000,
+    );
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Update footpaths here';
+  }
+});
+
+// ---------- public rights of way along the route ----------
+const ON_PATH_M = 8;
+const kindAt = (p: LatLng): RightOfWay | null =>
+  (paths.nearest(p, ON_PATH_M, RIGHTS_OF_WAY)?.way.kind as RightOfWay | undefined) ?? null;
+
+let coverageTimer: number | undefined;
+function scheduleCoverage(): void {
+  window.clearTimeout(coverageTimer);
+  coverageTimer = window.setTimeout(() => {
+    const r = store.route;
+    const tiles = r.anchors.length > 1 ? paths.tilesLoadedIn(...routeBox(r.anchors)) : { loaded: 0, total: 0 };
+    const cov = tiles.loaded > 0 ? routeCoverage(routeLine(r), kindAt) : null;
+    routeLayer.renderCoverage(cov?.runs ?? []);
+    panel.setCoverage(cov, tiles.loaded < tiles.total);
+  }, 300);
 }
 
 function snapPoint(p: LatLng): LatLng {
@@ -168,6 +266,7 @@ store.subscribe((reason) => {
   }
   panel.render();
   renderChrome();
+  if (reason !== 'view') scheduleCoverage();
   if (reason !== 'view') snapper.sync();
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => store.saveSession(), 600);
@@ -306,7 +405,16 @@ function segmentClicked(i: number, at: L.LatLng): void {
     failed: `Couldn’t find a path: ${seg.note ?? ''}`,
   };
   const modeText = { straight: 'Straight line', snapped: 'Follows paths', recording: 'From a recording' }[seg.mode];
-  popup(at, `Section ${i + 1} · ${modeText}`, describe[seg.status] ?? null, actions);
+  popup(at, `Section ${i + 1} · ${modeText}`, describe[seg.status] ?? mostlyOn(seg.geometry), actions);
+}
+
+function mostlyOn(geometry: LatLng[]): string | null {
+  if (paths.all.length === 0) return null;
+  const { metres, total } = routeCoverage(geometry, kindAt);
+  if (total === 0) return null;
+  const [kind, m] = (Object.entries(metres) as [keyof typeof metres, number][]).sort((a, b) => b[1] - a[1])[0];
+  if (m / total < 0.5) return 'Partly on public rights of way.';
+  return kind === 'none' ? 'Mostly not on a public right of way.' : `Mostly on: ${PATH_STYLE[kind].label}.`;
 }
 
 function panel_keep(i: number): void {
@@ -425,7 +533,7 @@ async function openRecordingFile(file: File): Promise<void> {
     if (!map.hasLayer(routeLayer.reference)) routeLayer.reference.addTo(map);
     if (!store.hasRoute) routeLayer.fitTo(g.points);
     store.emit('view');
-    toast(`Showing your recording “${g.name}” in orange. Select a section to copy it from the recording.`, 'info', 5000);
+    toast(`Showing your recording “${g.name}” in purple. Select a section to copy it from the recording.`, 'info', 5000);
   } catch (e) {
     toast(e instanceof GpxError ? e.message : 'Couldn’t open that file.', 'error', 5000);
   }
@@ -518,8 +626,24 @@ $('settings-btn').addEventListener('click', () => {
   $<HTMLInputElement>('set-snappoints').checked = store.settings.snapPoints;
   profileSel.value = store.settings.profile;
   $<HTMLInputElement>('set-oskey').value = store.settings.osKey;
+  void renderSavedPaths();
   dlg.showModal();
 });
+async function renderSavedPaths(): Promise<void> {
+  const st = await paths.cacheStats().catch(() => ({ tiles: 0, oldest: null }));
+  $('paths-saved').textContent = st.tiles
+    ? `${st.tiles} area${st.tiles === 1 ? '' : 's'} saved on this device.`
+    : 'No footpaths saved on this device yet.';
+  $<HTMLButtonElement>('paths-clear').disabled = st.tiles === 0;
+}
+$('paths-clear').addEventListener('click', async (e) => {
+  e.preventDefault();
+  if (!confirm('Delete all saved footpath data? It will download again when needed.')) return;
+  await paths.clearCache();
+  await renderSavedPaths();
+  toast('Saved footpaths cleared.');
+});
+
 dlg.addEventListener('close', () => {
   if (dlg.returnValue !== 'save') return;
   const osKey = $<HTMLInputElement>('set-oskey').value.trim();

@@ -1,6 +1,7 @@
 import { lineLength, meanDistance } from '../geo/geometry';
 import { routeLength, routeLine, type Route } from '../model/route';
 import type { Store } from '../app/store';
+import type { Coverage } from '../paths/coverage';
 import { $, button, h, km, miles, type Action } from './dom';
 
 export interface ReviewHandlers {
@@ -25,6 +26,15 @@ export function chainage(r: Route): number[] {
 export class Panel {
   private matchTimer: number | undefined;
   private matchText = '';
+  private coverage: Coverage | null = null;
+  private coveragePartial = false;
+
+  /** `partial`: footpath data for some of the route's area hasn't downloaded yet. */
+  setCoverage(c: Coverage | null, partial = false): void {
+    this.coverage = c;
+    this.coveragePartial = partial;
+    this.render();
+  }
 
   constructor(
     private readonly store: Store,
@@ -72,6 +82,30 @@ export class Panel {
     if (this.store.hasRoute) {
       row('Distance', `${km(total)}`, 'big');
       row('', miles(total));
+      if (this.coverage && this.coverage.total > 0) {
+        const c = this.coverage;
+        const on = c.metres.footpath + c.metres.bridleway + c.metres.byway;
+        row(
+          this.coveragePartial ? 'On public rights of way (so far)' : 'On public rights of way',
+          `${Math.round((100 * on) / c.total)}%`,
+          'prow',
+        );
+        const parts = [
+          ['Footpath', c.metres.footpath],
+          ['Bridleway', c.metres.bridleway],
+          ['Byway', c.metres.byway],
+          ['Other / no path', c.metres.none],
+        ] as const;
+        stats.append(
+          h('dd', {
+            class: 'breakdown',
+            textContent: parts
+              .filter(([, m]) => m >= 50)
+              .map(([label, m]) => `${label} ${km(m)}`)
+              .join(' · '),
+          }),
+        );
+      }
       if (r.original.length > 1) row('Before fixing', km(lineLength(r.original)));
       row('Points you placed', String(r.anchors.length));
       row('Sections on paths', `${counts.onPaths + counts.recording} of ${segs.length}`);

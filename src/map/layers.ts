@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import type { PathKind, PathStore, PathWay } from '../paths/overpass';
+import type { PathKind, PathWay } from '../paths/overpass';
 
 export function baseLayers(osKey: string): Record<string, L.TileLayer> {
   const layers: Record<string, L.TileLayer> = {
@@ -37,13 +37,24 @@ export const PATH_STYLE: Record<Exclude<PathKind, 'road'>, { color: string; dash
 
 export const PATH_MIN_ZOOM = 14;
 
-/** Footpath overlay drawn from OpenStreetMap (the same data the snapping uses). */
+/** Map panes, bottom to top: tiles (200) → footpaths → right-of-way edging → route → points (600). */
+export const PATHS_PANE = 'pathsPane';
+export const EDGE_PANE = 'edgePane';
+export const ROUTE_PANE = 'routePane';
+
+export function createPanes(map: L.Map): void {
+  map.createPane(PATHS_PANE).style.zIndex = '350';
+  map.createPane(EDGE_PANE).style.zIndex = '440';
+  map.createPane(ROUTE_PANE).style.zIndex = '450';
+  map.getPane(PATHS_PANE)!.style.pointerEvents = 'none';
+  map.getPane(EDGE_PANE)!.style.pointerEvents = 'none';
+}
+
+/** Footpath overlay drawn from OpenStreetMap (the same data the snapping uses), under the route. */
 export class PathOverlay {
   readonly group = L.layerGroup();
-  private renderer = L.canvas({ padding: 0.5 });
+  private renderer = L.canvas({ padding: 0.5, pane: PATHS_PANE });
   private drawn = new Set<number>();
-
-  constructor(private readonly store: PathStore) {}
 
   add(ways: PathWay[]): void {
     for (const w of ways) {
@@ -52,11 +63,17 @@ export class PathOverlay {
       const st = PATH_STYLE[w.kind];
       const ll = w.coords.map((c) => [c.lat, c.lon] as L.LatLngTuple);
       // dark casing under the colour so yellow reads on light maps
-      L.polyline(ll, { renderer: this.renderer, color: '#1d2a22', weight: 5, opacity: 0.45, interactive: false }).addTo(
-        this.group,
-      );
       L.polyline(ll, {
         renderer: this.renderer,
+        pane: PATHS_PANE,
+        color: '#1d2a22',
+        weight: 5,
+        opacity: 0.45,
+        interactive: false,
+      }).addTo(this.group);
+      L.polyline(ll, {
+        renderer: this.renderer,
+        pane: PATHS_PANE,
         color: st.color,
         weight: 3,
         opacity: 0.95,
@@ -66,7 +83,10 @@ export class PathOverlay {
     }
   }
 
-  redrawAll(): void {
-    this.add(this.store.all);
+  /** Clears and redraws everything (after footpath data was refreshed). */
+  reset(ways: PathWay[]): void {
+    this.group.clearLayers();
+    this.drawn.clear();
+    this.add(ways);
   }
 }

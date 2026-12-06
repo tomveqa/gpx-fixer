@@ -28,7 +28,15 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
 
 ### Using a recording of the walk
 
-If you've walked the route and recorded it (Strava: open the activity on strava.com → **⋯** → **Export GPX**), use **Add recording**. It appears in orange. Select a section and press **Use my recording** to copy exactly what you walked. The route card also shows the *Average gap to recording*, which tells you how closely the fixed route matches where you actually went.
+If you've walked the route and recorded it (Strava: open the activity on strava.com → **⋯** → **Export GPX**), use **Add recording**. It appears in purple. Select a section and press **Use my recording** to copy exactly what you walked. The route card also shows the *Average gap to recording*, which tells you how closely the fixed route matches where you actually went.
+
+### Is the route on public rights of way?
+
+Where the route runs along a public right of way it gets a coloured edge in the waymark colour: yellow for a footpath, blue for a bridleway, red for a byway. Your route always stays on top. The route card shows **On public rights of way** as a percentage, with a breakdown. Tap a section to see what it's mostly on.
+
+### Footpath data is saved
+
+The footpath map is downloaded the first time you look at an area and then saved in the browser, so it appears instantly next time, even when the free footpath servers are down. The route card shows when the data for your route was downloaded. **Update footpaths here** downloads a fresh copy, which is useful if a path has changed. Areas older than 60 days update on their own in the background. **Settings → Clear all saved footpaths** deletes the saved copy.
 
 ### Settings (⚙)
 
@@ -41,7 +49,7 @@ Your work is saved in the browser as you go, so you can close the tab and carry 
 
 ## Where the data comes from
 
-- **Paths and snapping:** [OpenStreetMap](https://www.openstreetmap.org), routed by the free public [BRouter](https://brouter.de) server. The footpath overlay comes from the public Overpass API. These are free community services, so they're sometimes busy. If so, the app tells you and you can try again.
+- **Paths and snapping:** [OpenStreetMap](https://www.openstreetmap.org), routed by the free public [BRouter](https://brouter.de) server. The footpath overlay comes from the public Overpass API and is saved on your device after the first download. These are free community services, so they're sometimes busy. If so, the app tells you and you can try again.
 - **Maps:** OpenStreetMap, OpenTopoMap, Esri satellite imagery, and optionally Ordnance Survey.
 
 Your GPX files never leave your device. Only coordinates are sent to the routing and footpath services.

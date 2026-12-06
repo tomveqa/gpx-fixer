@@ -8,7 +8,22 @@ const FIXTURE = resolve('tests/fixtures/nayland-19.gpx');
  * Fake routing server: returns a path with a small dog-leg between the two points, so
  * snapped sections have more points than the straight original but don't get flagged.
  */
-async function mockServers(page: Page, opts: { failEvery?: number } = {}) {
+/** A public footpath along the first 20 points of the Nayland route. */
+function footpathAlongNayland() {
+  const pts = [...readFileSync(FIXTURE, 'utf8').matchAll(/<trkpt lat="([\d.]+)" lon="([\d.]+)"/g)].slice(0, 20);
+  return {
+    elements: [
+      {
+        type: 'way',
+        id: 42,
+        tags: { highway: 'footway', designation: 'public_footpath' },
+        geometry: pts.map((m) => ({ lat: +m[1], lon: +m[2] })),
+      },
+    ],
+  };
+}
+
+async function mockServers(page: Page, opts: { failEvery?: number; footpath?: boolean; overpassCalls?: { n: number } } = {}) {
   let n = 0;
   await page.route('https://brouter.de/**', async (route) => {
     n++;
@@ -28,9 +43,13 @@ async function mockServers(page: Page, opts: { failEvery?: number } = {}) {
       body: JSON.stringify({ type: 'FeatureCollection', features: [{ geometry: { type: 'LineString', coordinates: coords } }] }),
     });
   });
-  await page.route('https://overpass-api.de/**', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: [] }) }),
-  );
+  await page.route('https://overpass-api.de/**', (route) => {
+    if (opts.overpassCalls) opts.overpassCalls.n++;
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(opts.footpath ? footpathAlongNayland() : { elements: [] }),
+    });
+  });
   await page.route('https://overpass.kumi.systems/**', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: [] }) }),
   );
@@ -170,4 +189,50 @@ test('copy a section from a GPS recording', async ({ page }) => {
   const seg = await page.evaluate(() => (window as any).__gpxFixer.store.route.segments[3]);
   expect(seg.mode).toBe('recording');
   expect(seg.geometry.length).toBeGreaterThan(40);
+});
+
+test('route draws above footpaths and shows how much is on rights of way', async ({ page }) => {
+  await mockServers(page, { footpath: true });
+  await openNayland(page);
+  const z = await page.evaluate(() => {
+    const m = (window as any).__gpxFixer.map;
+    return ['pathsPane', 'edgePane', 'routePane', 'markerPane'].map((p) => Number(getComputedStyle(m.getPane(p)).zIndex));
+  });
+  expect(z).toEqual([...z].sort((a, b) => a - b));
+  await expect(page.locator('#stats')).toContainText('On public rights of way', { timeout: 15000 });
+  const pct = Number((await page.locator('#stats dd.prow').innerText()).replace('%', ''));
+  expect(pct).toBeGreaterThan(20);
+  expect(pct).toBeLessThan(60);
+  await expect(page.locator('#stats .breakdown')).toContainText('Footpath');
+});
+
+test('footpaths are saved and reused after a reload, and can be updated', async ({ page }) => {
+  const calls = { n: 0 };
+  await mockServers(page, { footpath: true, overpassCalls: calls });
+  await openNayland(page);
+  await page.waitForFunction(() => (window as any).__gpxFixer.paths.all.length > 0);
+  await expect(page.locator('#paths-info')).toContainText('Footpaths downloaded');
+  const firstCalls = calls.n;
+  expect(firstCalls).toBeGreaterThan(0);
+
+  // Footpath servers now down: saved copy must still load.
+  await page.route('https://overpass-api.de/**', (route) => route.abort());
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__gpxFixer.paths.all.length > 0);
+  await expect(page.locator('#stats')).toContainText('On public rights of way', { timeout: 15000 });
+
+  // "Update footpaths here" downloads again.
+  await page.unroute('https://overpass-api.de/**');
+  await mockServers(page, { footpath: true, overpassCalls: calls });
+  const before = calls.n;
+  await page.getByRole('button', { name: 'Update footpaths here' }).click();
+  await expect(page.locator('#toast')).toContainText('Footpaths updated');
+  expect(calls.n).toBeGreaterThan(before);
+
+  // Settings shows the saved areas and can clear them.
+  await page.click('#settings-btn');
+  await expect(page.locator('#paths-saved')).toContainText('saved on this device');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#paths-clear');
+  await expect(page.locator('#paths-saved')).toContainText('No footpaths saved');
 });

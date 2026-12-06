@@ -2,6 +2,8 @@ import L from 'leaflet';
 import type { LatLng } from '../geo/geometry';
 import type { Route, Segment } from '../model/route';
 import type { Mode, RangeSelection } from '../app/store';
+import type { CoverageRun } from '../paths/coverage';
+import { EDGE_PANE, PATH_STYLE, ROUTE_PANE } from './layers';
 
 export interface RouteLayerHandlers {
   onAnchorDragEnd(i: number, p: LatLng, free: boolean): void;
@@ -13,11 +15,11 @@ export interface RouteLayerHandlers {
 
 export const COLORS = {
   route: '#c2187a',
-  flagged: '#e39a0b',
+  flagged: '#e8590c', // deep orange, dashed: clearly not the yellow right-of-way edging
   failed: '#d7263d',
   recording: '#0f8b8d',
   ghost: '#4b5a52',
-  reference: '#ff6a13',
+  reference: '#7b4bd6', // the GPS recording
   range: '#1d2a22',
 };
 
@@ -27,7 +29,7 @@ const toLatLng = (p: L.LatLng): LatLng => ({ lat: p.lat, lon: p.lng });
 export function segmentStyle(seg: Segment): L.PolylineOptions {
   if (seg.status === 'pending') return { color: COLORS.route, weight: 4, opacity: 0.5, dashArray: '6 8' };
   if (seg.status === 'failed') return { color: COLORS.failed, weight: 4, opacity: 0.95, dashArray: '3 7' };
-  if (seg.status === 'flagged') return { color: COLORS.flagged, weight: 6, opacity: 0.95 };
+  if (seg.status === 'flagged') return { color: COLORS.flagged, weight: 5, opacity: 1, dashArray: '10 6' };
   if (seg.mode === 'straight') return { color: COLORS.route, weight: 3, opacity: 0.9, dashArray: '2 7' };
   if (seg.mode === 'recording') return { color: COLORS.recording, weight: 5, opacity: 0.9 };
   return { color: COLORS.route, weight: 5, opacity: 0.9 };
@@ -56,12 +58,16 @@ export class RouteLayer {
    * Canvas, not SVG: Chromium sometimes fails to repaint a resized Leaflet SVG layer, leaving
    * parts of the route invisible. A canvas is fully redrawn on every update.
    */
-  private renderer = L.canvas({ padding: 0.5, tolerance: 4 });
+  private renderer = L.canvas({ padding: 0.5, tolerance: 4, pane: ROUTE_PANE });
+  /** Right-of-way edging, drawn under the route line (own canvas so it doesn't redraw with every edit). */
+  private edgeRenderer = L.canvas({ padding: 0.5, pane: EDGE_PANE });
+  private edging = L.layerGroup();
 
   constructor(
     private readonly map: L.Map,
     private readonly h: RouteLayerHandlers,
   ) {
+    this.edging.addTo(map);
     this.lines.addTo(map);
     // Shrink / hide in-between points when zoomed out so the route stays readable.
     const zoomClass = () => {
@@ -73,6 +79,23 @@ export class RouteLayer {
     zoomClass();
     this.rangeLayer.addTo(map);
     this.anchors.addTo(map);
+  }
+
+  /** Wide soft bands in waymark colours wherever the route is on a public right of way. */
+  renderCoverage(runs: CoverageRun[]): void {
+    this.edging.clearLayers();
+    for (const run of runs) {
+      if (!run.kind || run.points.length < 2) continue;
+      L.polyline(run.points.map(ll), {
+        renderer: this.edgeRenderer,
+        pane: EDGE_PANE,
+        color: PATH_STYLE[run.kind].color,
+        weight: 13,
+        opacity: 0.75,
+        lineCap: 'butt',
+        interactive: false,
+      }).addTo(this.edging);
+    }
   }
 
   renderGhost(original: LatLng[]): void {
