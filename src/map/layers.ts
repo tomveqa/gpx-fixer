@@ -41,11 +41,15 @@ export const PATH_MIN_ZOOM = 14;
 export const PATHS_PANE = 'pathsPane';
 export const EDGE_PANE = 'edgePane';
 export const ROUTE_PANE = 'routePane';
+/** Optimise-points preview dots: above the route line, below the points. */
+export const THIN_PANE = 'thinPane';
 
 export function createPanes(map: L.Map): void {
   map.createPane(PATHS_PANE).style.zIndex = '350';
   map.createPane(EDGE_PANE).style.zIndex = '440';
   map.createPane(ROUTE_PANE).style.zIndex = '450';
+  map.createPane(THIN_PANE).style.zIndex = '460';
+  map.getPane(THIN_PANE)!.style.pointerEvents = 'none';
   map.getPane(PATHS_PANE)!.style.pointerEvents = 'none';
   map.getPane(EDGE_PANE)!.style.pointerEvents = 'none';
 }

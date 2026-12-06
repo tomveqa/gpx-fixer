@@ -929,28 +929,6 @@ kbd {
   font-weight: 500;
   font-size: 15px;
 }
-.anchor.removed i {
-  opacity: 0.35;
-  transform: scale(0.7);
-}
-.proposed {
-  display: grid !important;
-  place-items: center;
-  pointer-events: none;
-}
-.proposed i {
-  width: 13px;
-  height: 13px;
-  background: var(--waymark);
-  border: 2.5px solid var(--ink);
-  transform: rotate(45deg);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-}
-.proposed.end i {
-  width: 16px;
-  height: 16px;
-}
-
 /* ---------- export menu ---------- */
 .menu {
   position: fixed;

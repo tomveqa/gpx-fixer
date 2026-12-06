@@ -1,10 +1,9 @@
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
 import L from 'leaflet';
-import { Store, type Mode } from './app/store';
+import { Store, type Mode, type ThinM } from './app/store';
 import { setupWalking } from './app/walking';
 import type { LatLng } from './geo/geometry';
-import { optimizableRuns, optimizePoints, type OptimizeResult } from './routing/optimize';
 import { GpxError, parseGpx } from './gpx/parse';
 import { baseLayers, createPanes, PATH_MIN_ZOOM, PATH_STYLE, PathOverlay } from './map/layers';
 import { RouteLayer } from './map/routeLayer';
@@ -23,7 +22,6 @@ import {
 } from './model/waypoints';
 import {
   acceptSegment,
-  applyOptimized,
   appendAnchor,
   deleteAnchor,
   deleteRange,
@@ -43,6 +41,7 @@ import {
   setStart,
   snapAll,
   snapRange,
+  thinRoute,
   straightenRange,
   translateRange,
   type Route,
@@ -361,12 +360,8 @@ store.subscribe((reason) => {
     routeLayer.renderGhost(r.original);
     routeLayer.renderReference(store.reference?.points ?? null);
   }
-  // An edit while optimising (or previewing) makes the suggestion out of date.
-  const optRoute = optimising?.route ?? proposal?.route;
-  if (optRoute && optRoute !== r) {
-    clearOptimise();
-    toast('Optimising stopped because the route changed.');
-  }
+  // An edit while previewing makes the suggestion out of date.
+  if (proposal && proposal.route !== r) clearOptimise();
   panel.render();
   renderChrome();
   renderOptimise();
@@ -397,7 +392,7 @@ const libraryPanel = setupLibraryPanel({
   openRecord,
   importFiles,
   drawNewRoute,
-  exportOpen: () => exportRoute(false),
+  exportOpen: () => exportRoute(),
   closeOpen: () => {
     store.reference = null;
     store.load(emptyRoute());
@@ -437,6 +432,7 @@ function renderChrome(): void {
     (s) => s.mode === 'straight' || s.status === 'failed',
   );
   $('card').hidden = !has && !store.reference;
+  renderExportBtn();
   panel.measure();
   document.querySelectorAll<HTMLButtonElement>('#modebar button').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === store.mode));
@@ -832,6 +828,17 @@ function drawNewRoute(): void {
 
 // ---------- export ----------
 const exportMenu = $('export-menu');
+/** Export saves straight away; once a GPX folder is connected it offers a choice. */
+function exportHasMenu(): boolean {
+  return folder.ready && !!folder.name;
+}
+function renderExportBtn(): void {
+  const btn = $('export-btn');
+  btn.textContent = exportHasMenu() ? 'Export GPX ▾' : 'Export GPX';
+  if (exportHasMenu()) btn.setAttribute('aria-haspopup', 'menu');
+  else btn.removeAttribute('aria-haspopup');
+}
+$('library').addEventListener('close', renderExportBtn);
 function setExportMenu(open: boolean): void {
   exportMenu.hidden = !open;
   $('export-btn').setAttribute('aria-expanded', String(open));
@@ -841,12 +848,12 @@ function setExportMenu(open: boolean): void {
   exportMenu.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - exportMenu.offsetWidth - 8))}px`;
   $('export-folder').hidden = !folder.ready || !folder.name;
   $('export-folder-title').textContent = `Save in “${folder.name}”`;
-  const n = store.route.anchors.length;
-  $('export-route-note').textContent = `Also adds your ${n} points as a route, for apps that rebuild a route from its points.`;
   exportMenu.querySelector<HTMLButtonElement>('button')?.focus();
 }
 $('export-btn').addEventListener('click', (e) => {
   e.stopPropagation();
+  // The menu only offers a choice once a GPX folder is connected.
+  if (!exportHasMenu()) return void exportRoute();
   setExportMenu(!!exportMenu.hidden);
 });
 document.addEventListener('click', (e) => {
@@ -856,17 +863,17 @@ exportMenu.addEventListener('click', (e) => {
   const kind = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-export]')?.dataset.export;
   if (!kind) return;
   setExportMenu(false);
-  void exportRoute(kind === 'route', kind === 'folder');
+  void exportRoute(kind === 'folder');
 });
 
-async function exportRoute(withRoutePoints: boolean, toFolder = false): Promise<void> {
+async function exportRoute(toFolder = false): Promise<void> {
   const r = store.route;
   const pending = r.segments.filter((s) => s.status === 'pending').length;
   const toCheck = r.segments.filter((s) => s.status === 'flagged').length;
   if (pending && !confirm(`${pending} section(s) are still being snapped. Export anyway?`)) return;
   if (toCheck && !confirm(`${toCheck} section(s) still need checking. Export anyway?`)) return;
   const waypoints = gpxWaypoints(r);
-  const extras = withRoutePoints ? { routePoints: r.anchors, waypoints } : { waypoints };
+  const extras = { waypoints };
   if (toFolder) {
     try {
       await folder.write(fixedFileName(r.name), gpxText(r.name, routeLine(r), extras));
@@ -886,104 +893,67 @@ async function exportRoute(withRoutePoints: boolean, toFolder = false): Promise<
 }
 
 // ---------- optimise points ----------
-let optimising: { ctl: AbortController; route: Route; checks: number } | null = null;
-let proposal: { route: Route; result: OptimizeResult } | null = null;
+/** The thinned route waiting for "Use these points". */
+let proposal: { route: Route; thinned: Route; before: number; after: number } | null = null;
+
+const thinText = () => `${store.settings.thinM}\u00a0m`;
 
 function optimiseReadiness(): { ok: boolean; note: string } {
   const segs = store.route.segments;
   if (segs.some((s) => s.status === 'pending')) return { ok: false, note: 'Wait for snapping to finish.' };
   if (segs.some((s) => s.status === 'flagged' || s.status === 'failed'))
     return { ok: false, note: 'Check the flagged sections first.' };
-  if (optimizableRuns(store.route).length === 0)
-    return {
-      ok: false,
-      note: segs.some((s) => s.mode === 'straight')
-        ? 'Snap the route to paths first.'
-        : 'Works on sections that follow paths.',
-    };
-  return { ok: true, note: 'Finds the fewest points that keep this exact route. The route line doesn’t change.' };
+  if (!segs.some((s) => s.mode !== 'straight')) return { ok: false, note: 'Snap the route to paths first.' };
+  return {
+    ok: true,
+    note: `Keeps the fewest points that stay within ${thinText()} of the path. AllTrails joins points with straight lines, so this keeps every point it needs. Change the distance in Settings.`,
+  };
 }
 
 function renderOptimise(): void {
   const ready = optimiseReadiness();
-  const btn = $<HTMLButtonElement>('optimise-btn');
-  btn.disabled = !ready.ok || !!optimising || !!proposal;
+  $<HTMLButtonElement>('optimise-btn').disabled = !ready.ok || !!proposal;
   $('optimise-note').textContent = ready.note;
   const bar = $('optbar');
-  bar.hidden = !optimising && !proposal;
-  if (bar.hidden) return;
+  bar.hidden = !proposal;
+  if (!proposal) return;
   const apply = $<HTMLButtonElement>('opt-apply');
   const text = $('opt-text');
-  if (optimising) {
-    text.textContent = `Checking your route against the paths… ${optimising.checks} check${optimising.checks === 1 ? '' : 's'}`;
-    apply.hidden = true;
-    $('opt-cancel').textContent = 'Cancel';
-    return;
-  }
-  const { before, after, unchecked } = proposal!.result;
-  const skipped = unchecked
-    ? ` ${unchecked} stretch${unchecked === 1 ? '' : 'es'} couldn’t be checked, so ${unchecked === 1 ? 'it keeps its' : 'they keep their'} original points.`
-    : '';
+  const { before, after } = proposal;
   if (after >= before) {
-    text.textContent = `Your points are already about as few as this route needs.${skipped}`;
+    text.textContent = `These points are already as few as the route needs at ${thinText()}.`;
     apply.hidden = true;
     $('opt-cancel').textContent = 'Close';
   } else {
-    text.replaceChildren(h('b', { textContent: `${before} → ${after} points` }), ` · route line unchanged.${skipped}`);
+    text.replaceChildren(h('b', { textContent: `${before} → ${after} points` }), ` · stays within ${thinText()} of the path`);
     apply.hidden = false;
     $('opt-cancel').textContent = 'Cancel';
   }
 }
 
 function clearOptimise(): void {
-  optimising?.ctl.abort();
-  optimising = null;
   proposal = null;
-  routeLayer.renderProposal(null);
+  routeLayer.renderThinPreview(null);
   renderOptimise();
 }
 
-async function startOptimise(): Promise<void> {
+function previewOptimise(): void {
   const route = store.route;
-  const profile = store.settings.profile;
-  const job = { ctl: new AbortController(), route, checks: 0 };
-  optimising = job;
-  renderOptimise();
-  try {
-    const result = await optimizePoints(route, (a, b) => router.route(a, b, profile), {
-      signal: job.ctl.signal,
-      onProgress: (n) => {
-        job.checks = n;
-        if (optimising === job) renderOptimise();
-      },
-    });
-    if (optimising !== job) return;
-    optimising = null;
-    proposal = { route, result };
-    const removed = new Set<number>();
-    const points: LatLng[] = [];
-    for (const run of result.runs) {
-      for (let i = run.from + 1; i < run.to; i++) removed.add(i);
-      points.push(...run.cuts.map((k) => run.line[k]));
-    }
-    routeLayer.renderProposal(points, removed);
-  } catch (e) {
-    if (optimising !== job) return; // cancelled
-    optimising = null;
-    toast(e instanceof Error ? `Couldn’t optimise: ${e.message}` : 'Couldn’t optimise the points.', 'error');
-  }
+  const thinned = thinRoute(route, store.settings.thinM);
+  proposal = { route, thinned, before: routeLine(route).length, after: routeLine(thinned).length };
+  routeLayer.renderThinPreview(thinned !== route ? routeLine(thinned) : null);
   renderOptimise();
 }
 
-$('optimise-btn').addEventListener('click', () => void startOptimise());
+$('optimise-btn').addEventListener('click', previewOptimise);
 $('opt-cancel').addEventListener('click', clearOptimise);
 $('opt-apply').addEventListener('click', () => {
   if (!proposal) return;
-  const { route, result } = proposal;
+  const { route, thinned, after } = proposal;
   clearOptimise();
   if (store.route !== route) return;
-  store.commit(applyOptimized(route, result.runs));
-  toast(`Now ${result.after} points. The route line hasn’t changed.`);
+  store.commit(thinned);
+  toast(`Now ${after} points, all on the path.`);
 });
 
 $('snap-all-btn').addEventListener('click', () => {
@@ -1033,6 +1003,7 @@ $('settings-btn').addEventListener('click', () => {
   profileSel.value = store.settings.profile;
   $<HTMLInputElement>('set-oskey').value = store.settings.osKey;
   $<HTMLSelectElement>('set-units').value = store.settings.units;
+  $<HTMLSelectElement>('set-thin').value = String(store.settings.thinM);
   void renderSavedPaths();
   dlg.showModal();
 });
@@ -1061,7 +1032,10 @@ dlg.addEventListener('close', () => {
     profile: profileSel.value,
     osKey,
     units: $<HTMLSelectElement>('set-units').value as 'mi' | 'km',
+    thinM: Number($<HTMLSelectElement>('set-thin').value) as ThinM,
   });
+  if (proposal) previewOptimise();
+  else renderOptimise();
   if (keyChanged) {
     setupLayers();
     if (osKey) toast('OS map added. Choose it from the layers button (top right).');
@@ -1088,7 +1062,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') {
     map.closePopup();
     setExportMenu(false);
-    if (optimising || proposal) clearOptimise();
+    if (proposal) clearOptimise();
     if (store.mode !== 'edit') store.setMode('edit');
   }
 });
@@ -1106,7 +1080,7 @@ if (store.restoreSession()) {
 } else {
   store.emit('load');
 }
-void folder.restore();
+void folder.restore().then(renderExportBtn);
 
 // Test hook for automated checks (harmless in production).
 (window as unknown as { __gpxFixer: unknown }).__gpxFixer = { store, map, paths };

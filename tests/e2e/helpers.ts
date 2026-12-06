@@ -93,10 +93,10 @@ export const waitForSnapping = (page: Page) =>
   page.waitForFunction(() => !(window as any).__gpxFixer.store.route.segments.some((s: any) => s.status === 'pending'));
 
 /** Exports the route and returns the GPX text. */
-export async function exportXml(page: Page, item: RegExp = /Track only/): Promise<string> {
+/** Exports (no GPX folder connected, so Export downloads straight away) and returns the file. */
+export async function exportXml(page: Page): Promise<string> {
   const download = page.waitForEvent('download');
   await page.click('#export-btn');
-  await page.getByRole('menuitem', { name: item }).click();
   return readFileSync(await (await download).path(), 'utf8');
 }
 

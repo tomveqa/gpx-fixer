@@ -11,15 +11,10 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
    - **Keep** accepts the new path.
    - **Straight line** puts back the original straight section (for field crossings that aren't mapped).
    - **Add a point** puts a new point in the middle. Drag it onto the path the route should take.
-4. **Optimise points** (optional, on the route card). Once every section follows the paths and nothing needs checking, this finds the fewest points that still make a router follow your exact route. It also puts each point on the path. The route line itself doesn't change. The suggested points appear as yellow diamonds. **Use these points** accepts them, and undo puts the old ones back.
-5. **Export GPX** saves `<name> (fixed).gpx`:
-   - **Track only**: the route line. This is best for following the walk in AllTrails.
-   - **Track + route points**: also adds your points as a GPX route, for apps that rebuild a route from its points.
-   - **Save in your GPX folder**: appears once you've connected your GPX folder in **My routes** (desktop Chrome or Edge). It saves the fixed copy straight into that folder.
+4. **Optimise points** (optional, on the route card). AllTrails, like most apps, joins a track's points with straight lines. So the exported track needs enough points to keep every straight line on the path, and no more. Once every section follows the paths and nothing needs checking, this keeps the fewest points that stay within 3 m of the path. Every kept point sits on the path. A route of 273 points typically becomes about 130. The kept points show as small yellow dots. **Use these points** accepts them, and undo puts the old ones back. You can change the distance (1, 3 or 5 m) in Settings.
+5. **Export GPX** saves `<name> (fixed).gpx`. It holds the track, which is the line AllTrails follows, plus any named waypoints. On a phone, export opens the share sheet, so you can save the file to Files/iCloud or open it in AllTrails. Once you've connected your GPX folder in **My routes** (desktop Chrome or Edge), Export also offers **Save in your GPX folder**.
 
-   Named waypoints are always included.
-
-   On a phone, export opens the share sheet, so you can save the file to Files/iCloud or open it in AllTrails.
+   There are no separate route points in the file: AllTrails joins them onto the track as extra straight lines.
 
 ### Editing
 
@@ -81,6 +76,7 @@ Tap the card's header to fold it into a slim bar, so you can see the whole map. 
 ### Settings (⚙)
 
 - **Distances in**: miles (the default) or kilometres. You can also tap the distance on the route card to switch.
+- **Optimise points keeps the line within**: 1, 3 (the default) or 5 m of the path. A smaller distance keeps more points.
 - **New sections follow paths**: sections you draw or change are snapped automatically.
 - **Points jump onto nearby paths**: turn off to place points freely.
 - **Routing style**: *Walking* prefers footpaths; *Shortest* takes any way.
@@ -111,7 +107,7 @@ The code is in `src/`:
 - `gpx/`: GPX reading and writing.
 - `geo/geometry.ts`: distances, projections, simplification.
 - `model/route.ts`: the route model. It holds the anchors and sections, and every edit is a pure function, so undo comes free.
-- `routing/`: the BRouter client, background snapper, change review and *Optimise points*.
+- `routing/`: the BRouter client, background snapper and change review. *Optimise points* is `thinRoute` in `model/route.ts`.
 - `location/`: following your position and recording walks.
 - `elevation/`: the height profile and walking time.
 - `library/`: *My routes* and the connected GPX folder.

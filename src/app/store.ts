@@ -15,7 +15,11 @@ export interface Settings {
   profile: string;
   osKey: string;
   units: Units;
+  /** "Optimise points" keeps the line within this many metres of the path. */
+  thinM: ThinM;
 }
+
+export type ThinM = 1 | 3 | 5;
 
 export interface Reference {
   name: string;
@@ -31,7 +35,7 @@ const SETTINGS_KEY = 'gpxfixer.settings';
 const SESSION_KEY = 'gpxfixer.session';
 
 function loadSettings(): Settings {
-  const defaults: Settings = { autoSnap: true, snapPoints: true, profile: DEFAULT_PROFILE, osKey: '', units: 'mi' };
+  const defaults: Settings = { autoSnap: true, snapPoints: true, profile: DEFAULT_PROFILE, osKey: '', units: 'mi', thinM: 3 };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
   } catch {

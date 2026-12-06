@@ -26,10 +26,7 @@ export function fixedFileName(name: string): string {
 
 /** The GPX text that gets exported. */
 export function gpxText(name: string, points: LatLng[], extras: GpxExtras = {}): string {
-  return toGpx(name, exportPoints(points), {
-    ...extras,
-    routePoints: extras.routePoints && exportPoints([...extras.routePoints]),
-  });
+  return toGpx(name, exportPoints(points), extras);
 }
 
 /**

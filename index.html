@@ -24,7 +24,7 @@
         <div class="btn-group">
           <button id="open-btn" type="button" title="Open a GPX file">Open GPX</button>
           <button id="recording-btn" type="button" title="Show a GPS recording of the walk for reference">Add recording</button>
-          <button id="export-btn" type="button" class="strong" title="Save the fixed route as GPX" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export GPX ▾</button>
+          <button id="export-btn" type="button" class="strong" title="Save the fixed route as GPX" aria-controls="export-menu">Export GPX</button>
         </div>
         <button id="library-btn" type="button" title="All the routes you've worked on">My routes</button>
         <div class="btn-group">
@@ -38,16 +38,12 @@
       </div>
       <div id="export-menu" class="menu" role="menu" aria-label="Export" hidden>
         <button type="button" role="menuitem" data-export="track">
-          <b>Track only</b>
-          <small>The route line. Best for following the walk in AllTrails.</small>
-        </button>
-        <button type="button" role="menuitem" data-export="route">
-          <b>Track + route points</b>
-          <small id="export-route-note">Also adds your points as a route, for apps that rebuild a route from its points.</small>
+          <b>Save a copy</b>
+          <small>To your downloads, or the share sheet on a phone.</small>
         </button>
         <button id="export-folder" type="button" role="menuitem" data-export="folder" hidden>
           <b id="export-folder-title">Save in your GPX folder</b>
-          <small>Track only, saved next to the original file.</small>
+          <small>Saved next to the original file.</small>
         </button>
       </div>
       <input id="open-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden />
@@ -187,6 +183,14 @@
           <select id="set-units">
             <option value="mi">Miles</option>
             <option value="km">Kilometres</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Optimise points keeps the line within</span>
+          <select id="set-thin">
+            <option value="1">1 m (3 ft) of the path</option>
+            <option value="3">3 m (10 ft) of the path</option>
+            <option value="5">5 m (16 ft) of the path</option>
           </select>
         </label>
         <label class="field">

@@ -3,7 +3,7 @@ import type { LatLng } from '../geo/geometry';
 import type { Route, Segment } from '../model/route';
 import type { Mode, RangeSelection } from '../app/store';
 import type { CoverageRun } from '../paths/coverage';
-import { EDGE_PANE, PATH_STYLE, ROUTE_PANE } from './layers';
+import { EDGE_PANE, PATH_STYLE, ROUTE_PANE, THIN_PANE } from './layers';
 import { WAYPOINT_TYPES, type Waypoint } from '../model/waypoints';
 
 export interface RouteLayerHandlers {
@@ -58,9 +58,9 @@ export class RouteLayer {
   private rangeLayer = L.layerGroup();
   private segLines: L.Polyline[] = [];
   private markers: L.Marker[] = [];
-  /** "Optimise points" preview: the suggested points, and the current ones that would go. */
-  private proposal = L.layerGroup();
-  private removed = new Set<number>();
+  /** "Optimise points" preview: the points the export would keep. */
+  private thinDots = L.layerGroup();
+  private thinRenderer = L.canvas({ padding: 0.5, pane: THIN_PANE });
   /**
    * Canvas, not SVG: Chromium sometimes fails to repaint a resized Leaflet SVG layer, leaving
    * parts of the route invisible. A canvas is fully redrawn on every update.
@@ -86,7 +86,7 @@ export class RouteLayer {
     zoomClass();
     this.rangeLayer.addTo(map);
     this.anchors.addTo(map);
-    this.proposal.addTo(map);
+    this.thinDots.addTo(map);
   }
 
   /** Wide soft bands in waymark colours wherever the route is on a public right of way. */
@@ -179,7 +179,6 @@ export class RouteLayer {
       }
       if (inRange) kind += ' in-range';
       if (selected === i) kind += ' selected';
-      if (this.removed.has(i)) kind += ' removed';
       const m = L.marker(ll(p), {
         icon: anchorIcon(kind, label),
         draggable: mode !== 'range',
@@ -247,18 +246,19 @@ export class RouteLayer {
     handle.addTo(this.rangeLayer);
   }
 
-  /** Shows suggested points as diamonds and fades the points they replace. Pass null to clear. */
-  renderProposal(points: LatLng[] | null, removed: Set<number> = new Set()): void {
-    this.proposal.clearLayers();
-    this.removed = points ? removed : new Set();
-    this.markers.forEach((m, i) => m.getElement()?.classList.toggle('removed', this.removed.has(i)));
+  /** Shows the points "Optimise points" would keep, as small dots on the line. Pass null to clear. */
+  renderThinPreview(points: readonly LatLng[] | null): void {
+    this.thinDots.clearLayers();
     for (const p of points ?? []) {
-      L.marker(ll(p), {
-        icon: L.divIcon({ className: 'proposed', html: '<i></i>', iconSize: [20, 20] }),
+      L.circleMarker(ll(p), {
+        renderer: this.thinRenderer,
+        radius: 3.5,
+        color: '#1d2a22',
+        weight: 1.5,
+        fillColor: '#f2c200',
+        fillOpacity: 1,
         interactive: false,
-        keyboard: false,
-        zIndexOffset: 1500,
-      }).addTo(this.proposal);
+      }).addTo(this.thinDots);
     }
   }
 

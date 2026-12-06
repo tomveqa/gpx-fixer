@@ -15,14 +15,12 @@ export interface GpxWaypoint extends LatLng {
 
 export interface GpxExtras {
   waypoints?: readonly GpxWaypoint[];
-  /** Also written as a <rte>, for apps that rebuild a route from its points. */
-  routePoints?: readonly LatLng[];
 }
 
 /** GPX 1.1 with a single track segment — the format AllTrails and most apps import best. */
 export function toGpx(name: string, points: readonly LatLng[], extras: GpxExtras = {}): string {
   const trkpts = points.map((p) => `      <trkpt ${coords(p)}>${ele(p)}</trkpt>`).join('\n');
-  // GPX 1.1 order: metadata, wpt, rte, trk.
+  // GPX 1.1 order: metadata, wpt, trk. No <rte>: AllTrails joins route points onto the track.
   const wpt = (extras.waypoints ?? [])
     .map(
       (w) =>
@@ -30,17 +28,10 @@ export function toGpx(name: string, points: readonly LatLng[], extras: GpxExtras
 `,
     )
     .join('');
-  const rte = extras.routePoints?.length
-    ? `  <rte>
-    <name>${esc(name)}</name>
-${extras.routePoints.map((p) => `    <rtept ${coords(p)}>${ele(p)}</rtept>`).join('\n')}
-  </rte>
-`
-    : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="GPX Fixer" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(name)}</name></metadata>
-${wpt}${rte}  <trk>
+${wpt}  <trk>
     <name>${esc(name)}</name>
     <trkseg>
 ${trkpts}

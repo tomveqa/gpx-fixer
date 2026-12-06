@@ -49,13 +49,10 @@ describe('toGpx', () => {
     expect(out.points).toEqual(g.points);
   });
 
-  it('can add the points as a route, before the track', () => {
+  it('writes only a track, never route points (AllTrails would join them onto the track)', () => {
     const g = parseGpx(nayland);
-    const xml = toGpx('N', g.points, { routePoints: [g.points[0], g.points[30], g.points[59]] });
-    expect(xml.match(/<rtept /g)).toHaveLength(3);
-    expect(xml.indexOf('<rte>')).toBeLessThan(xml.indexOf('<trk>'));
-    // The track is still what gets read back.
+    const xml = toGpx('N', g.points, { waypoints: [{ ...g.points[3], name: 'Gate' }] });
+    expect(xml).not.toContain('<rte>');
     expect(parseGpx(xml).points).toEqual(g.points);
-    expect(toGpx('N', g.points)).not.toContain('<rte>');
   });
 });
