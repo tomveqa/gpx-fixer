@@ -41,19 +41,36 @@ export class Panel {
     private readonly handlers: ReviewHandlers,
   ) {
     const card = $('card');
-    $('card-toggle').addEventListener('click', () => {
-      const collapsed = card.dataset.collapsed === 'true';
-      card.dataset.collapsed = String(!collapsed);
-      $('card-toggle').setAttribute('aria-expanded', String(collapsed));
-      this.measure();
+    const ui = loadUi();
+    const phone = window.matchMedia('(max-width: 760px)').matches;
+    this.setCollapsed(ui.collapsed ?? phone, false);
+    $('card-toggle').addEventListener('click', () => this.setCollapsed(card.dataset.collapsed !== 'true'));
+    // Each section remembers whether it is open.
+    card.querySelectorAll<HTMLDetailsElement>('details.sec').forEach((d) => {
+      const id = d.dataset.sec!;
+      if (ui.closed.includes(id)) d.open = false;
+      d.addEventListener('toggle', () => {
+        const state = loadUi();
+        state.closed = state.closed.filter((x) => x !== id);
+        if (!d.open) state.closed.push(id);
+        saveUi(state);
+        this.measure();
+      });
     });
-    if (window.matchMedia('(max-width: 760px)').matches) card.dataset.collapsed = 'true';
     window.addEventListener('resize', () => this.measure());
     // Tap the distance to switch between miles and km.
     $('stats').addEventListener('click', (e) => {
       if (!(e.target as HTMLElement).closest('.units-toggle')) return;
       this.store.saveSettings({ units: getUnits() === 'mi' ? 'km' : 'mi' });
     });
+  }
+
+  setCollapsed(collapsed: boolean, remember = true): void {
+    $('card').dataset.collapsed = String(collapsed);
+    $('card-toggle').setAttribute('aria-expanded', String(!collapsed));
+    $('card-toggle').title = collapsed ? 'Show the route card' : 'Hide the route card';
+    if (remember) saveUi({ ...loadUi(), collapsed });
+    this.measure();
   }
 
   /** Lets the mode bar sit above the bottom sheet on phones. */
@@ -76,9 +93,10 @@ export class Panel {
     }
     const needs = counts.flagged + counts.failed;
 
-    $('card-summary').textContent = this.store.hasRoute
-      ? `${dist(total)} · ${needs ? `${needs} to check` : counts.straight ? `${counts.straight} straight` : 'all on paths'}`
-      : 'Route card';
+    const state = needs ? `${needs} to check` : counts.straight ? `${counts.straight} straight` : 'all on paths';
+    $('card-summary').textContent = this.store.hasRoute ? `${dist(total)} · ${state}` : '';
+    $('sum-stats').textContent = this.store.hasRoute ? dist(total) : '';
+    $('sum-review').textContent = !this.store.hasRoute ? '' : needs ? `${needs} to check` : 'none';
 
     const stats = $('stats');
     stats.replaceChildren();
@@ -202,6 +220,31 @@ export class Panel {
         this.render();
       }
     }, 400);
+  }
+}
+
+interface UiState {
+  /** The whole card is folded down to its header. */
+  collapsed?: boolean;
+  /** Sections the user has closed. */
+  closed: string[];
+}
+const UI_KEY = 'gpxfixer.ui';
+
+function loadUi(): UiState {
+  try {
+    const s = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') as Partial<UiState>;
+    return { collapsed: s.collapsed, closed: Array.isArray(s.closed) ? s.closed : [] };
+  } catch {
+    return { closed: [] };
+  }
+}
+
+function saveUi(s: UiState): void {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(s));
+  } catch {
+    /* storage blocked: the layout just won't be remembered */
   }
 }
 

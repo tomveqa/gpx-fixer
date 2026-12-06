@@ -300,17 +300,134 @@ button.icon {
   overflow: hidden;
 }
 .card-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--paper);
+  padding: 10px 12px 9px 16px;
+  text-align: left;
+}
+.card-title {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  font-weight: 800;
+}
+.card-summary {
+  flex: 1;
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card:not([data-collapsed='true']) .card-summary {
+  visibility: hidden;
+}
+.chev {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-left: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--ink);
+  transform: rotate(45deg);
+  margin: 0 4px 0 2px;
+  transition: transform 0.15s;
+}
+.card[data-collapsed='true'] .chev {
+  transform: rotate(-135deg);
+}
+.card[data-collapsed='true'] {
+  width: auto;
+  max-width: calc(100% - 24px);
+}
+.card[data-collapsed='true'] .card-toggle {
+  border-bottom: 0;
+  gap: 14px;
+}
+.card[data-collapsed='true'] .card-body {
   display: none;
 }
 .card-body {
   overflow: auto;
-  padding: 14px 16px 16px;
+  padding: 2px 16px 14px;
+}
+/* collapsible sections */
+.sec {
+  border-bottom: 1px solid var(--rule);
+}
+.sec:last-child {
+  border-bottom: 0;
+}
+.sec > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 11px 0 9px;
+  user-select: none;
+}
+.sec > summary::-webkit-details-marker {
+  display: none;
+}
+.sec > summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--ink-2);
+  border-bottom: 2px solid var(--ink-2);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+  margin-right: 2px;
+}
+.sec[open] > summary::before {
+  transform: rotate(45deg);
+}
+.sec > summary:hover .sec-title {
+  color: var(--ink);
+}
+.sec > summary:focus-visible {
+  outline: 3px solid var(--route);
+  outline-offset: 2px;
+}
+.sec-title {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.sum {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+.sec[open] > summary .sum {
+  display: none;
+}
+.sec[open] {
+  padding-bottom: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chev,
+  .sec > summary::before {
+    transition: none;
+  }
 }
 .stats {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px 12px;
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 14px;
 }
 .stats dt {
@@ -332,15 +449,6 @@ button.icon {
   font-weight: 600;
   color: var(--route);
   margin-bottom: 10px;
-}
-.card-h {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-  margin: 14px 0 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
 }
 .review {
   list-style: none;
@@ -484,9 +592,6 @@ button.icon {
   background: var(--route);
 }
 .paths-box {
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -757,27 +862,33 @@ kbd {
     max-height: 55%;
     border-radius: var(--radius) var(--radius) 0 0;
   }
+  .card[data-collapsed='true'] {
+    width: auto;
+    max-width: none;
+  }
   .card-toggle {
-    display: block;
-    width: 100%;
-    border: 0;
-    border-bottom: 1px solid var(--rule);
-    border-radius: 0;
-    background: var(--paper);
-    padding: 12px 16px;
-    text-align: left;
+    position: relative;
+    padding: 18px 16px 11px;
   }
   .card-toggle::before {
     content: '';
-    display: block;
+    position: absolute;
+    top: 7px;
+    left: 50%;
     width: 36px;
     height: 4px;
+    margin-left: -18px;
     border-radius: 2px;
     background: var(--rule);
-    margin: -4px auto 8px;
   }
-  .card[data-collapsed='true'] .card-body {
-    display: none;
+  .card:not([data-collapsed='true']) .card-summary {
+    visibility: visible;
+  }
+  .chev {
+    transform: rotate(-45deg);
+  }
+  .card[data-collapsed='true'] .chev {
+    transform: rotate(135deg);
   }
   .modebar {
     bottom: calc(var(--card-h, 48px) + 12px);

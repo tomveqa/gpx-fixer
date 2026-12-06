@@ -77,36 +77,48 @@
       <div id="zoom-hint" class="zoom-hint" hidden>Zoom in to see footpaths</div>
 
       <aside id="card" class="card" aria-label="Route card">
-        <button id="card-toggle" type="button" class="card-toggle" aria-expanded="true">
-          <span id="card-summary">Route card</span>
+        <button id="card-toggle" type="button" class="card-toggle" aria-expanded="true" aria-controls="card-body">
+          <span class="card-title">Route card</span>
+          <span id="card-summary" class="card-summary"></span>
+          <span class="chev" aria-hidden="true"></span>
         </button>
-        <div class="card-body">
-          <dl id="stats" class="stats"></dl>
-          <div id="snap-progress" class="progress" hidden></div>
-          <h2 class="card-h">Needs checking</h2>
-          <ol id="review" class="review"></ol>
-          <h2 class="card-h">Key</h2>
-          <ul class="key">
-            <li><i class="k-line k-snapped"></i>Follows paths</li>
-            <li><i class="k-line k-straight"></i>Straight line (not fixed yet)</li>
-            <li><i class="k-line k-flagged"></i>Changed a lot: check it</li>
-            <li><i class="k-line k-recording"></i>Copied from a recording</li>
-            <li><i class="k-line k-reference"></i>Your recording</li>
-            <li><i class="k-line k-ghost"></i>Original route</li>
-            <li><i class="k-edge"></i>Edged yellow: on a public footpath</li>
-            <li class="key-gap"><i class="k-way k-footpath"></i>Public footpath</li>
-            <li><i class="k-way k-bridleway"></i>Bridleway</li>
-            <li><i class="k-way k-byway"></i>Byway</li>
-            <li><i class="k-way k-path"></i>Other path</li>
-          </ul>
-          <div class="paths-box">
-            <p id="paths-info" class="paths-info"></p>
-            <button id="paths-refresh" type="button">Update footpaths here</button>
-          </div>
-          <p class="tips">
-            Drag a point to move it. Hold <kbd>Alt</kbd> while dragging to stop it jumping onto a path.
-            Right-click a point (or long-press on a phone) to delete it.
-          </p>
+        <div id="card-body" class="card-body">
+          <details class="sec" data-sec="stats" open>
+            <summary><span class="sec-title">Distance &amp; stats</span><span id="sum-stats" class="sum"></span></summary>
+            <dl id="stats" class="stats"></dl>
+            <div id="snap-progress" class="progress" hidden></div>
+          </details>
+          <details class="sec" data-sec="review" open>
+            <summary><span class="sec-title">Needs checking</span><span id="sum-review" class="sum"></span></summary>
+            <ol id="review" class="review"></ol>
+          </details>
+          <details class="sec" data-sec="key" open>
+            <summary><span class="sec-title">Key</span></summary>
+            <ul class="key">
+              <li><i class="k-line k-snapped"></i>Follows paths</li>
+              <li><i class="k-line k-straight"></i>Straight line (not fixed yet)</li>
+              <li><i class="k-line k-flagged"></i>Changed a lot: check it</li>
+              <li><i class="k-line k-recording"></i>Copied from a recording</li>
+              <li><i class="k-line k-reference"></i>Your recording</li>
+              <li><i class="k-line k-ghost"></i>Original route</li>
+              <li><i class="k-edge"></i>Edged yellow: on a public footpath</li>
+              <li class="key-gap"><i class="k-way k-footpath"></i>Public footpath</li>
+              <li><i class="k-way k-bridleway"></i>Bridleway</li>
+              <li><i class="k-way k-byway"></i>Byway</li>
+              <li><i class="k-way k-path"></i>Other path</li>
+            </ul>
+          </details>
+          <details class="sec" data-sec="help" open>
+            <summary><span class="sec-title">Footpath data &amp; tips</span></summary>
+            <div class="paths-box">
+              <p id="paths-info" class="paths-info"></p>
+              <button id="paths-refresh" type="button">Update footpaths here</button>
+            </div>
+            <p class="tips">
+              Drag a point to move it. Hold <kbd>Alt</kbd> while dragging to stop it jumping onto a path.
+              Right-click a point (or long-press on a phone) to delete it.
+            </p>
+          </details>
         </div>
       </aside>
     </main>
