@@ -1,5 +1,5 @@
 import type { LatLng } from '../geo/geometry';
-import { toGpx } from '../gpx/serialize';
+import { toGpx, type GpxExtras } from '../gpx/serialize';
 
 export function readFile(file: File): Promise<string> {
   return file.text();
@@ -23,8 +23,15 @@ export function exportPoints(points: LatLng[]): LatLng[] {
  * Saves the route as GPX. On phones the share sheet is used (save to Files/iCloud, or open in
  * AllTrails); on desktop it downloads.
  */
-export async function exportGpx(name: string, points: LatLng[]): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const xml = toGpx(name, exportPoints(points));
+export async function exportGpx(
+  name: string,
+  points: LatLng[],
+  extras: GpxExtras = {},
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const xml = toGpx(name, exportPoints(points), {
+    ...extras,
+    routePoints: extras.routePoints && exportPoints([...extras.routePoints]),
+  });
   const fileName = `${safeFileName(name)} (fixed).gpx`;
   const file = new File([xml], fileName, { type: 'application/gpx+xml' });
   const touch = window.matchMedia('(pointer: coarse)').matches;

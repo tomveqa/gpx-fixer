@@ -14,6 +14,7 @@ test('open → snap all → export a denser GPX', async ({ page }) => {
 
   const download = page.waitForEvent('download');
   await page.click('#export-btn');
+  await page.getByRole('menuitem', { name: /Track only/ }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('Nayland 19 (fixed).gpx');
   const xml = readFileSync(await file.path(), 'utf8');

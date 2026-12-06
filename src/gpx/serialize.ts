@@ -4,21 +4,32 @@ function esc(s: string): string {
   return s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
 }
 
+const coords = (p: LatLng) => `lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"`;
+const ele = (p: LatLng) => (p.ele !== undefined ? `<ele>${p.ele.toFixed(1)}</ele>` : '');
+
+export interface GpxExtras {
+  /** Also written as a <rte>, for apps that rebuild a route from its points. */
+  routePoints?: readonly LatLng[];
+}
+
 /** GPX 1.1 with a single track segment — the format AllTrails and most apps import best. */
-export function toGpx(name: string, points: readonly LatLng[]): string {
-  const pts = points
-    .map((p) => {
-      const ele = p.ele !== undefined ? `<ele>${p.ele.toFixed(1)}</ele>` : '';
-      return `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">${ele}</trkpt>`;
-    })
-    .join('\n');
+export function toGpx(name: string, points: readonly LatLng[], extras: GpxExtras = {}): string {
+  const trkpts = points.map((p) => `      <trkpt ${coords(p)}>${ele(p)}</trkpt>`).join('\n');
+  // GPX 1.1 order: metadata, wpt, rte, trk.
+  const rte = extras.routePoints?.length
+    ? `  <rte>
+    <name>${esc(name)}</name>
+${extras.routePoints.map((p) => `    <rtept ${coords(p)}>${ele(p)}</rtept>`).join('\n')}
+  </rte>
+`
+    : '';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="GPX Fixer" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(name)}</name></metadata>
-  <trk>
+${rte}  <trk>
     <name>${esc(name)}</name>
     <trkseg>
-${pts}
+${trkpts}
     </trkseg>
   </trk>
 </gpx>

@@ -48,4 +48,14 @@ describe('toGpx', () => {
     expect(out.name).toBe('Nayland & "friends"');
     expect(out.points).toEqual(g.points);
   });
+
+  it('can add the points as a route, before the track', () => {
+    const g = parseGpx(nayland);
+    const xml = toGpx('N', g.points, { routePoints: [g.points[0], g.points[30], g.points[59]] });
+    expect(xml.match(/<rtept /g)).toHaveLength(3);
+    expect(xml.indexOf('<rte>')).toBeLessThan(xml.indexOf('<trk>'));
+    // The track is still what gets read back.
+    expect(parseGpx(xml).points).toEqual(g.points);
+    expect(toGpx('N', g.points)).not.toContain('<rte>');
+  });
 });

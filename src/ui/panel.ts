@@ -75,7 +75,12 @@ export class Panel {
 
   /** Lets the mode bar sit above the bottom sheet on phones. */
   measure(): void {
-    document.documentElement.style.setProperty('--card-h', `${$('card').offsetHeight}px`);
+    const card = $('card');
+    const root = document.documentElement.style;
+    root.setProperty('--card-h', `${card.offsetHeight}px`);
+    // Width the card takes from the left of the map (desktop, open): bars centre in the rest.
+    const beside = !card.hidden && card.dataset.collapsed !== 'true' && !window.matchMedia('(max-width: 760px)').matches;
+    root.setProperty('--card-w', beside ? `${card.offsetWidth + 12}px` : '0px');
   }
 
   render(): void {

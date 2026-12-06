@@ -24,7 +24,7 @@
         <div class="btn-group">
           <button id="open-btn" type="button" title="Open a GPX file">Open GPX</button>
           <button id="recording-btn" type="button" title="Show a GPS recording of the walk for reference">Add recording</button>
-          <button id="export-btn" type="button" class="strong" title="Save the fixed route as GPX">Export GPX</button>
+          <button id="export-btn" type="button" class="strong" title="Save the fixed route as GPX" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export GPX ▾</button>
         </div>
         <div class="btn-group">
           <button id="undo-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
@@ -34,6 +34,16 @@
           Snap all to paths
         </button>
         <button id="settings-btn" type="button" class="icon" title="Settings" aria-label="Settings">⚙</button>
+      </div>
+      <div id="export-menu" class="menu" role="menu" aria-label="Export" hidden>
+        <button type="button" role="menuitem" data-export="track">
+          <b>Track only</b>
+          <small>The route line. Best for following the walk in AllTrails.</small>
+        </button>
+        <button type="button" role="menuitem" data-export="route">
+          <b>Track + route points</b>
+          <small id="export-route-note">Also adds your points as a route, for apps that rebuild a route from its points.</small>
+        </button>
       </div>
       <input id="open-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
       <input id="recording-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
@@ -74,6 +84,14 @@
         </div>
       </div>
 
+      <div id="optbar" class="rangebar optbar" hidden>
+        <span id="opt-text" class="range-text" role="status"></span>
+        <div class="range-actions">
+          <button id="opt-apply" type="button" class="primary">Use these points</button>
+          <button id="opt-cancel" type="button" class="quiet">Cancel</button>
+        </div>
+      </div>
+
       <div id="zoom-hint" class="zoom-hint" hidden>Zoom in to see footpaths</div>
 
       <aside id="card" class="card" aria-label="Route card">
@@ -87,6 +105,10 @@
             <summary><span class="sec-title">Distance &amp; stats</span><span id="sum-stats" class="sum"></span></summary>
             <dl id="stats" class="stats"></dl>
             <div id="snap-progress" class="progress" hidden></div>
+            <div class="opt-row">
+              <button id="optimise-btn" type="button">Optimise points</button>
+              <small id="optimise-note" class="opt-note"></small>
+            </div>
           </details>
           <details class="sec" data-sec="review" open>
             <summary><span class="sec-title">Needs checking</span><span id="sum-review" class="sum"></span></summary>

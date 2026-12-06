@@ -74,3 +74,14 @@ export const statuses = (page: Page) =>
 
 export const waitForSnapping = (page: Page) =>
   page.waitForFunction(() => !(window as any).__gpxFixer.store.route.segments.some((s: any) => s.status === 'pending'));
+
+/** Exports the route and returns the GPX text. */
+export async function exportXml(page: Page, item: RegExp = /Track only/): Promise<string> {
+  const download = page.waitForEvent('download');
+  await page.click('#export-btn');
+  await page.getByRole('menuitem', { name: item }).click();
+  return readFileSync(await (await download).path(), 'utf8');
+}
+
+export const anchorCount = (page: Page) =>
+  page.evaluate(() => (window as any).__gpxFixer.store.route.anchors.length as number);

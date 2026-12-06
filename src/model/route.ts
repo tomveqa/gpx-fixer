@@ -338,3 +338,34 @@ export function pendingSegments(r: Route): number[] {
   r.segments.forEach((s, i) => s.status === 'pending' && out.push(i));
   return out;
 }
+
+// ---------- optimised points ----------
+
+/** A run of snapped sections re-cut at new points (see routing/optimize.ts). */
+export interface OptimizedRun {
+  /** Anchor indices: the run replaces segments from … to-1 and the anchors between. */
+  from: number;
+  to: number;
+  /** The run's line as it appears in the route. */
+  line: LatLng[];
+  /** Indices into `line` where the new points go, in order, not including the ends. */
+  cuts: number[];
+}
+
+/**
+ * Replaces the points inside each run with points on the line at `cuts`. Each new section is a
+ * slice of the existing line, so the route line is exactly the same afterwards.
+ */
+export function applyOptimized(r: Route, runs: readonly OptimizedRun[]): Route {
+  const anchors = r.anchors.slice();
+  const segments = r.segments.slice();
+  for (const run of [...runs].sort((a, b) => b.from - a.from)) {
+    const idx = [0, ...run.cuts, run.line.length - 1];
+    const newSegments: Segment[] = idx
+      .slice(1)
+      .map((end, k) => ({ mode: 'snapped', status: 'ok', geometry: run.line.slice(idx[k], end + 1) }));
+    anchors.splice(run.from + 1, run.to - run.from - 1, ...run.cuts.map((k) => run.line[k]));
+    segments.splice(run.from, run.to - run.from, ...newSegments);
+  }
+  return withSegments(r, anchors, segments);
+}

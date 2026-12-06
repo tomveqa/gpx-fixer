@@ -3,11 +3,13 @@ import './styles.css';
 import L from 'leaflet';
 import { Store, type Mode } from './app/store';
 import type { LatLng } from './geo/geometry';
+import { optimizableRuns, optimizePoints, type OptimizeResult } from './routing/optimize';
 import { GpxError, parseGpx } from './gpx/parse';
 import { baseLayers, createPanes, PATH_MIN_ZOOM, PATH_STYLE, PathOverlay } from './map/layers';
 import { RouteLayer } from './map/routeLayer';
 import {
   acceptSegment,
+  applyOptimized,
   appendAnchor,
   deleteAnchor,
   deleteRange,
@@ -27,6 +29,7 @@ import {
   snapRange,
   straightenRange,
   translateRange,
+  type Route,
 } from './model/route';
 import { PathStore, type LoadResult } from './paths/overpass';
 import { RIGHTS_OF_WAY, routeCoverage, type RightOfWay } from './paths/coverage';
@@ -275,8 +278,15 @@ store.subscribe((reason) => {
     routeLayer.renderGhost(r.original);
     routeLayer.renderReference(store.reference?.points ?? null);
   }
+  // An edit while optimising (or previewing) makes the suggestion out of date.
+  const optRoute = optimising?.route ?? proposal?.route;
+  if (optRoute && optRoute !== r) {
+    clearOptimise();
+    toast('Optimising stopped because the route changed.');
+  }
   panel.render();
   renderChrome();
+  renderOptimise();
   if (reason !== 'view') scheduleCoverage();
   if (reason !== 'view') snapper.sync();
   window.clearTimeout(saveTimer);
@@ -295,6 +305,7 @@ function renderChrome(): void {
     (s) => s.mode === 'straight' || s.status === 'failed',
   );
   $('card').hidden = !has && !store.reference;
+  panel.measure();
   document.querySelectorAll<HTMLButtonElement>('#modebar button').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.mode === store.mode));
   });
@@ -577,18 +588,146 @@ $('empty-draw').addEventListener('click', () => {
   toast('Zoom to where the walk starts, then tap the map to place points.');
 });
 
-$('export-btn').addEventListener('click', async () => {
+// ---------- export ----------
+const exportMenu = $('export-menu');
+function setExportMenu(open: boolean): void {
+  exportMenu.hidden = !open;
+  $('export-btn').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const b = $('export-btn').getBoundingClientRect();
+  exportMenu.style.top = `${b.bottom + 6}px`;
+  exportMenu.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - exportMenu.offsetWidth - 8))}px`;
+  const n = store.route.anchors.length;
+  $('export-route-note').textContent = `Also adds your ${n} points as a route, for apps that rebuild a route from its points.`;
+  exportMenu.querySelector<HTMLButtonElement>('button')?.focus();
+}
+$('export-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setExportMenu(!!exportMenu.hidden);
+});
+document.addEventListener('click', (e) => {
+  if (!exportMenu.hidden && !exportMenu.contains(e.target as Node)) setExportMenu(false);
+});
+exportMenu.addEventListener('click', (e) => {
+  const kind = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-export]')?.dataset.export;
+  if (!kind) return;
+  setExportMenu(false);
+  void exportRoute(kind === 'route');
+});
+
+async function exportRoute(withRoutePoints: boolean): Promise<void> {
   const r = store.route;
   const pending = r.segments.filter((s) => s.status === 'pending').length;
   const toCheck = r.segments.filter((s) => s.status === 'flagged').length;
   if (pending && !confirm(`${pending} section(s) are still being snapped. Export anyway?`)) return;
   if (toCheck && !confirm(`${toCheck} section(s) still need checking. Export anyway?`)) return;
-  const res = await exportGpx(r.name, routeLine(r));
+  const res = await exportGpx(r.name, routeLine(r), withRoutePoints ? { routePoints: r.anchors } : {});
   if (res !== 'cancelled') {
     store.dirty = false;
     store.saveSession();
     toast(res === 'shared' ? 'Exported.' : `Exported “${r.name} (fixed).gpx” to your downloads.`);
   }
+}
+
+// ---------- optimise points ----------
+let optimising: { ctl: AbortController; route: Route; checks: number } | null = null;
+let proposal: { route: Route; result: OptimizeResult } | null = null;
+
+function optimiseReadiness(): { ok: boolean; note: string } {
+  const segs = store.route.segments;
+  if (segs.some((s) => s.status === 'pending')) return { ok: false, note: 'Wait for snapping to finish.' };
+  if (segs.some((s) => s.status === 'flagged' || s.status === 'failed'))
+    return { ok: false, note: 'Check the flagged sections first.' };
+  if (optimizableRuns(store.route).length === 0)
+    return {
+      ok: false,
+      note: segs.some((s) => s.mode === 'straight')
+        ? 'Snap the route to paths first.'
+        : 'Works on sections that follow paths.',
+    };
+  return { ok: true, note: 'Finds the fewest points that keep this exact route. The route line doesn’t change.' };
+}
+
+function renderOptimise(): void {
+  const ready = optimiseReadiness();
+  const btn = $<HTMLButtonElement>('optimise-btn');
+  btn.disabled = !ready.ok || !!optimising || !!proposal;
+  $('optimise-note').textContent = ready.note;
+  const bar = $('optbar');
+  bar.hidden = !optimising && !proposal;
+  if (bar.hidden) return;
+  const apply = $<HTMLButtonElement>('opt-apply');
+  const text = $('opt-text');
+  if (optimising) {
+    text.textContent = `Checking your route against the paths… ${optimising.checks} check${optimising.checks === 1 ? '' : 's'}`;
+    apply.hidden = true;
+    $('opt-cancel').textContent = 'Cancel';
+    return;
+  }
+  const { before, after, unchecked } = proposal!.result;
+  const skipped = unchecked
+    ? ` ${unchecked} stretch${unchecked === 1 ? '' : 'es'} couldn’t be checked, so ${unchecked === 1 ? 'it keeps its' : 'they keep their'} original points.`
+    : '';
+  if (after >= before) {
+    text.textContent = `Your points are already about as few as this route needs.${skipped}`;
+    apply.hidden = true;
+    $('opt-cancel').textContent = 'Close';
+  } else {
+    text.replaceChildren(h('b', { textContent: `${before} → ${after} points` }), ` · route line unchanged.${skipped}`);
+    apply.hidden = false;
+    $('opt-cancel').textContent = 'Cancel';
+  }
+}
+
+function clearOptimise(): void {
+  optimising?.ctl.abort();
+  optimising = null;
+  proposal = null;
+  routeLayer.renderProposal(null);
+  renderOptimise();
+}
+
+async function startOptimise(): Promise<void> {
+  const route = store.route;
+  const profile = store.settings.profile;
+  const job = { ctl: new AbortController(), route, checks: 0 };
+  optimising = job;
+  renderOptimise();
+  try {
+    const result = await optimizePoints(route, (a, b) => router.route(a, b, profile), {
+      signal: job.ctl.signal,
+      onProgress: (n) => {
+        job.checks = n;
+        if (optimising === job) renderOptimise();
+      },
+    });
+    if (optimising !== job) return;
+    optimising = null;
+    proposal = { route, result };
+    const removed = new Set<number>();
+    const points: LatLng[] = [];
+    for (const run of result.runs) {
+      for (let i = run.from + 1; i < run.to; i++) removed.add(i);
+      points.push(...run.cuts.map((k) => run.line[k]));
+    }
+    routeLayer.renderProposal(points, removed);
+  } catch (e) {
+    if (optimising !== job) return; // cancelled
+    optimising = null;
+    toast(e instanceof Error ? `Couldn’t optimise: ${e.message}` : 'Couldn’t optimise the points.', 'error');
+  }
+  renderOptimise();
+}
+
+$('optimise-btn').addEventListener('click', () => void startOptimise());
+$('opt-cancel').addEventListener('click', clearOptimise);
+$('opt-apply').addEventListener('click', () => {
+  if (!proposal) return;
+  const { route, result } = proposal;
+  clearOptimise();
+  if (store.route !== route) return;
+  store.commit(applyOptimized(route, result.runs));
+  toast(`Now ${result.after} points. The route line hasn’t changed.`);
 });
 
 $('snap-all-btn').addEventListener('click', () => {
@@ -692,6 +831,8 @@ window.addEventListener('keydown', (e) => {
     store.commit(deleteAnchor(store.route, i));
   } else if (e.key === 'Escape') {
     map.closePopup();
+    setExportMenu(false);
+    if (optimising || proposal) clearOptimise();
     if (store.mode !== 'edit') store.setMode('edit');
   }
 });

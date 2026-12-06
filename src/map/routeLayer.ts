@@ -54,6 +54,10 @@ export class RouteLayer {
   private anchors = L.layerGroup();
   private rangeLayer = L.layerGroup();
   private segLines: L.Polyline[] = [];
+  private markers: L.Marker[] = [];
+  /** "Optimise points" preview: the suggested points, and the current ones that would go. */
+  private proposal = L.layerGroup();
+  private removed = new Set<number>();
   /**
    * Canvas, not SVG: Chromium sometimes fails to repaint a resized Leaflet SVG layer, leaving
    * parts of the route invisible. A canvas is fully redrawn on every update.
@@ -79,6 +83,7 @@ export class RouteLayer {
     zoomClass();
     this.rangeLayer.addTo(map);
     this.anchors.addTo(map);
+    this.proposal.addTo(map);
   }
 
   /** Wide soft bands in waymark colours wherever the route is on a public right of way. */
@@ -124,6 +129,7 @@ export class RouteLayer {
     this.anchors.clearLayers();
     this.rangeLayer.clearLayers();
     this.segLines = [];
+    this.markers = [];
 
     // Range highlight goes underneath the route.
     if (range && range.b !== null) {
@@ -170,6 +176,7 @@ export class RouteLayer {
       }
       if (inRange) kind += ' in-range';
       if (selected === i) kind += ' selected';
+      if (this.removed.has(i)) kind += ' removed';
       const m = L.marker(ll(p), {
         icon: anchorIcon(kind, label),
         draggable: mode !== 'range',
@@ -191,6 +198,7 @@ export class RouteLayer {
         this.h.onAnchorDelete(i);
       });
       m.addTo(this.anchors);
+      this.markers.push(m);
     });
 
     if (range && range.b !== null && mode === 'range') this.addMoveHandle(r, range);
@@ -234,6 +242,21 @@ export class RouteLayer {
       this.h.onRangeMove(p.lat - start.lat, p.lng - start.lng);
     });
     handle.addTo(this.rangeLayer);
+  }
+
+  /** Shows suggested points as diamonds and fades the points they replace. Pass null to clear. */
+  renderProposal(points: LatLng[] | null, removed: Set<number> = new Set()): void {
+    this.proposal.clearLayers();
+    this.removed = points ? removed : new Set();
+    this.markers.forEach((m, i) => m.getElement()?.classList.toggle('removed', this.removed.has(i)));
+    for (const p of points ?? []) {
+      L.marker(ll(p), {
+        icon: L.divIcon({ className: 'proposed', html: '<i></i>', iconSize: [20, 20] }),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 1500,
+      }).addTo(this.proposal);
+    }
   }
 
   fitTo(points: LatLng[]): void {
