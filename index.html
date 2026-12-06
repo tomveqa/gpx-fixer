@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1d2a22" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@500&display=swap"
+      rel="stylesheet"
+    />
+    <title>GPX Fixer</title>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand" aria-hidden="true"><span class="brand-disc">➜</span></div>
+      <input id="route-name" class="route-name" aria-label="Route name" placeholder="Untitled route" spellcheck="false" />
+      <div class="bar-actions">
+        <div class="btn-group">
+          <button id="open-btn" type="button" title="Open a GPX file">Open GPX</button>
+          <button id="recording-btn" type="button" title="Show a GPS recording of the walk for reference">Add recording</button>
+          <button id="export-btn" type="button" class="strong" title="Save the fixed route as GPX">Export GPX</button>
+        </div>
+        <div class="btn-group">
+          <button id="undo-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+          <button id="redo-btn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+        </div>
+        <button id="snap-all-btn" type="button" class="primary" title="Make every straight section follow the paths">
+          Snap all to paths
+        </button>
+        <button id="settings-btn" type="button" class="icon" title="Settings" aria-label="Settings">⚙</button>
+      </div>
+      <input id="open-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
+      <input id="recording-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
+    </header>
+
+    <main class="stage">
+      <div id="map" class="map"></div>
+
+      <section id="empty" class="empty" hidden>
+        <h1>Make old routes follow the real footpaths</h1>
+        <p>
+          Open a GPX file and your points stay where you put them. Only the lines between them move onto the
+          paths, and you check every change before you export.
+        </p>
+        <div class="empty-actions">
+          <button id="empty-open" type="button" class="primary">Open GPX file</button>
+          <button id="empty-draw" type="button">Draw a new route</button>
+        </div>
+        <p class="hint">You can also drop a .gpx file anywhere on the map.</p>
+      </section>
+
+      <div id="modebar" class="modebar" role="toolbar" aria-label="Editing mode">
+        <button type="button" data-mode="edit" title="Drag points, tap the line to add one">Move points</button>
+        <button type="button" data-mode="draw" title="Tap the map to add points to the end">Draw</button>
+        <button type="button" data-mode="range" title="Pick two points to cut, move or re-snap the section between">
+          Select section
+        </button>
+      </div>
+
+      <div id="rangebar" class="rangebar" hidden>
+        <span id="range-text" class="range-text"></span>
+        <div class="range-actions">
+          <button type="button" data-range="snap">Snap to paths</button>
+          <button type="button" data-range="straight">Straight lines</button>
+          <button type="button" data-range="recording">Use my recording</button>
+          <button type="button" data-range="delete" class="danger">Cut out section</button>
+          <button type="button" data-range="clear" class="quiet">Done</button>
+        </div>
+      </div>
+
+      <div id="zoom-hint" class="zoom-hint" hidden>Zoom in to see footpaths</div>
+
+      <aside id="card" class="card" aria-label="Route card">
+        <button id="card-toggle" type="button" class="card-toggle" aria-expanded="true">
+          <span id="card-summary">Route card</span>
+        </button>
+        <div class="card-body">
+          <dl id="stats" class="stats"></dl>
+          <div id="snap-progress" class="progress" hidden></div>
+          <h2 class="card-h">Needs checking</h2>
+          <ol id="review" class="review"></ol>
+          <h2 class="card-h">Key</h2>
+          <ul class="key">
+            <li><i class="k-line k-snapped"></i>Follows paths</li>
+            <li><i class="k-line k-straight"></i>Straight line (not fixed yet)</li>
+            <li><i class="k-line k-flagged"></i>Changed a lot: check it</li>
+            <li><i class="k-line k-recording"></i>From a recording</li>
+            <li><i class="k-line k-ghost"></i>Original route</li>
+            <li class="key-gap"><i class="k-way k-footpath"></i>Public footpath</li>
+            <li><i class="k-way k-bridleway"></i>Bridleway</li>
+            <li><i class="k-way k-byway"></i>Byway</li>
+            <li><i class="k-way k-path"></i>Other path</li>
+          </ul>
+          <p class="tips">
+            Drag a point to move it. Hold <kbd>Alt</kbd> while dragging to stop it jumping onto a path.
+            Right-click a point (or long-press on a phone) to delete it.
+          </p>
+        </div>
+      </aside>
+    </main>
+
+    <dialog id="settings" class="dialog">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <label class="check">
+          <input type="checkbox" id="set-autosnap" />
+          <span><b>New sections follow paths</b><br />Sections you draw or drag go onto the paths straight away.</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="set-snappoints" />
+          <span><b>Points jump onto nearby paths</b><br />Points you drop within 25 m of a path move onto it.</span>
+        </label>
+        <label class="field">
+          <span>Routing style</span>
+          <select id="set-profile"></select>
+        </label>
+        <label class="field">
+          <span>OS Data Hub API key (optional)</span>
+          <input id="set-oskey" type="text" autocomplete="off" spellcheck="false" placeholder="Adds the OS map layer" />
+          <small>Free from osdatahub.os.uk. Stored only in this browser.</small>
+        </label>
+        <div class="dialog-actions">
+          <button value="cancel" type="submit" class="quiet">Cancel</button>
+          <button value="save" type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

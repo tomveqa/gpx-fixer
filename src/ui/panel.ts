@@ -1,0 +1,171 @@
+import { lineLength, meanDistance } from '../geo/geometry';
+import { routeLength, routeLine, type Route } from '../model/route';
+import type { Store } from '../app/store';
+import { $, button, h, km, miles, type Action } from './dom';
+
+export interface ReviewHandlers {
+  show(i: number): void;
+  keep(i: number): void;
+  straight(i: number): void;
+  addVia(i: number): void;
+  retry(i: number): void;
+}
+
+/** Distance from the start of the route to the start of each segment. */
+export function chainage(r: Route): number[] {
+  const out: number[] = [];
+  let d = 0;
+  for (const s of r.segments) {
+    out.push(d);
+    d += lineLength(s.geometry);
+  }
+  return out;
+}
+
+export class Panel {
+  private matchTimer: number | undefined;
+  private matchText = '';
+
+  constructor(
+    private readonly store: Store,
+    private readonly handlers: ReviewHandlers,
+  ) {
+    const card = $('card');
+    $('card-toggle').addEventListener('click', () => {
+      const collapsed = card.dataset.collapsed === 'true';
+      card.dataset.collapsed = String(!collapsed);
+      $('card-toggle').setAttribute('aria-expanded', String(collapsed));
+      this.measure();
+    });
+    if (window.matchMedia('(max-width: 760px)').matches) card.dataset.collapsed = 'true';
+    window.addEventListener('resize', () => this.measure());
+  }
+
+  /** Lets the mode bar sit above the bottom sheet on phones. */
+  measure(): void {
+    document.documentElement.style.setProperty('--card-h', `${$('card').offsetHeight}px`);
+  }
+
+  render(): void {
+    const r = this.store.route;
+    const segs = r.segments;
+    const total = routeLength(r);
+    const counts = { onPaths: 0, straight: 0, flagged: 0, failed: 0, pending: 0, recording: 0 };
+    for (const s of segs) {
+      if (s.status === 'pending') counts.pending++;
+      else if (s.status === 'flagged') counts.flagged++;
+      else if (s.status === 'failed') counts.failed++;
+      else if (s.mode === 'straight') counts.straight++;
+      else if (s.mode === 'recording') counts.recording++;
+      else counts.onPaths++;
+    }
+    const needs = counts.flagged + counts.failed;
+
+    $('card-summary').textContent = this.store.hasRoute
+      ? `${km(total)} · ${needs ? `${needs} to check` : counts.straight ? `${counts.straight} straight` : 'all on paths'}`
+      : 'Route card';
+
+    const stats = $('stats');
+    stats.replaceChildren();
+    const row = (label: string, value: string, cls = '') =>
+      stats.append(h('dt', { textContent: label }), h('dd', { textContent: value, class: cls }));
+    if (this.store.hasRoute) {
+      row('Distance', `${km(total)}`, 'big');
+      row('', miles(total));
+      if (r.original.length > 1) row('Before fixing', km(lineLength(r.original)));
+      row('Points you placed', String(r.anchors.length));
+      row('Sections on paths', `${counts.onPaths + counts.recording} of ${segs.length}`);
+      if (counts.straight) row('Still straight lines', String(counts.straight));
+      row('Points in export', String(routeLine(r).length));
+      if (this.store.reference) row('Average gap to recording', this.matchText || '…');
+    } else {
+      row('No route open', '');
+    }
+    this.scheduleMatch();
+
+    const prog = $('snap-progress');
+    const busy = counts.pending;
+    prog.hidden = busy === 0;
+    prog.textContent = busy ? `Finding paths for ${busy} section${busy === 1 ? '' : 's'}…` : '';
+
+    this.renderReview(r);
+    this.measure();
+  }
+
+  private renderReview(r: Route): void {
+    const list = $('review');
+    list.replaceChildren();
+    const ch = chainage(r);
+    const items = r.segments
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => s.status === 'flagged' || s.status === 'failed');
+    if (items.length === 0) {
+      const anyStraight = r.segments.some((s) => s.mode === 'straight');
+      list.append(
+        h('li', {
+          class: 'none',
+          textContent: !this.store.hasRoute
+            ? 'Open a route to begin.'
+            : anyStraight
+              ? 'Nothing to check yet. Press “Snap all to paths” to fix the straight sections.'
+              : 'Nothing to check. Every changed section is close to your original line.',
+        }),
+      );
+      return;
+    }
+    for (const { s, i } of items) {
+      const acts: Action[] =
+        s.status === 'failed'
+          ? [
+              { label: 'Show', run: () => this.handlers.show(i) },
+              { label: 'Try again', run: () => this.handlers.retry(i) },
+              { label: 'Add a point', run: () => this.handlers.addVia(i) },
+            ]
+          : [
+              { label: 'Show', run: () => this.handlers.show(i) },
+              { label: 'Keep', run: () => this.handlers.keep(i), kind: 'primary' },
+              { label: 'Straight line', run: () => this.handlers.straight(i) },
+              { label: 'Add a point', run: () => this.handlers.addVia(i) },
+            ];
+      const li = h(
+        'li',
+        { class: `item ${s.status}` },
+        h(
+          'div',
+          { class: 'where' },
+          h('span', { textContent: `Section ${i + 1}` }),
+          h('span', { class: 'km', textContent: `at ${km(ch[i])}` }),
+        ),
+        h('p', {
+          class: 'note',
+          textContent: s.status === 'failed' ? `Couldn’t find a path: ${s.note ?? 'unknown error'}` : capitalise(s.note ?? ''),
+        }),
+        h('div', { class: 'acts' }, ...acts.map(button)),
+      );
+      li.addEventListener('click', () => this.handlers.show(i));
+      list.append(li);
+    }
+  }
+
+  /** Comparing against a recording is slowish, so it is debounced. */
+  private scheduleMatch(): void {
+    window.clearTimeout(this.matchTimer);
+    const ref = this.store.reference;
+    if (!ref || !this.store.hasRoute) {
+      this.matchText = '';
+      return;
+    }
+    this.matchTimer = window.setTimeout(() => {
+      const d = meanDistance(routeLine(this.store.route), ref.points, 10);
+      const text = Number.isFinite(d) ? `${Math.round(d)} m` : 'n/a';
+      if (text !== this.matchText) {
+        this.matchText = text;
+        this.render();
+      }
+    }, 400);
+  }
+}
+
+function capitalise(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1) + '.' : s;
+}

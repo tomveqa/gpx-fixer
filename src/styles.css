@@ -1,0 +1,735 @@
+:root {
+  --ink: #1d2a22; /* hedgerow dark */
+  --ink-2: #4b5a52;
+  --paper: #f3f5f0; /* lichen */
+  --rule: #cdd5cb;
+  --route: #c2187a; /* OS-style route magenta */
+  --waymark: #f2c200; /* footpath waymark yellow */
+  --flag: #e39a0b;
+  --fail: #d7263d;
+  --rec: #0f8b8d;
+  --font: 'Overpass', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Overpass Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --bar-h: 56px;
+  --radius: 10px;
+  --shadow: 0 2px 10px rgb(29 42 34 / 0.18), 0 0 0 1px rgb(29 42 34 / 0.08);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  background: #fff;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid var(--route);
+  outline-offset: 2px;
+}
+button.primary {
+  background: var(--waymark);
+  border-color: #c99f00;
+  color: var(--ink);
+}
+button.primary:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+button.strong {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+button.danger {
+  color: var(--fail);
+}
+button.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+button.icon {
+  font-size: 18px;
+  padding: 5px 10px;
+}
+
+/* ---------- top bar ---------- */
+.bar {
+  height: var(--bar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  padding-top: env(safe-area-inset-top);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  z-index: 1001;
+}
+.brand-disc {
+  /* a waymark disc: yellow arrow on a dark roundel */
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--waymark);
+  font-size: 18px;
+  font-weight: 800;
+  transform: rotate(-35deg);
+}
+.route-name {
+  flex: 1 1 160px;
+  min-width: 80px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  padding: 4px 6px;
+  border-radius: 6px;
+  text-overflow: ellipsis;
+}
+.route-name:hover {
+  border-color: var(--rule);
+}
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.btn-group {
+  display: flex;
+}
+.btn-group > button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.btn-group > button:first-child {
+  border-radius: 8px 0 0 8px;
+  margin-left: 0;
+}
+.btn-group > button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.btn-group > button:hover {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- map stage ---------- */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.map {
+  position: absolute;
+  inset: 0;
+  background: #dfe5dc;
+}
+.stage[data-mode='draw'] .map {
+  cursor: crosshair;
+}
+.leaflet-container {
+  font-family: var(--font);
+}
+
+.empty {
+  position: absolute;
+  z-index: 1000;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 32px));
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 26px 26px 20px;
+  border-top: 6px solid var(--waymark);
+}
+.empty h1 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.empty p {
+  margin: 0 0 16px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.empty-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.empty-actions button {
+  padding: 11px 16px;
+  font-size: 15px;
+}
+.empty .hint {
+  font-size: 13px;
+  margin: 0;
+}
+
+/* ---------- mode bar & range bar ---------- */
+.modebar {
+  position: absolute;
+  z-index: 1000;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  background: var(--ink);
+  border-radius: 999px;
+  padding: 4px;
+  box-shadow: var(--shadow);
+}
+.modebar button {
+  border: 0;
+  background: transparent;
+  color: #dfe6df;
+  border-radius: 999px;
+  padding: 9px 16px;
+}
+.modebar button[aria-pressed='true'] {
+  background: var(--waymark);
+  color: var(--ink);
+}
+.rangebar {
+  position: absolute;
+  z-index: 1000;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 56px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.range-text {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.range-text b {
+  color: var(--ink);
+}
+.range-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.zoom-hint {
+  position: absolute;
+  z-index: 999;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(29 42 34 / 0.85);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* ---------- route card ---------- */
+.card {
+  position: absolute;
+  z-index: 1000;
+  top: 12px;
+  left: 12px;
+  width: 300px;
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.card-toggle {
+  display: none;
+}
+.card-body {
+  overflow: auto;
+  padding: 14px 16px 16px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.stats dt {
+  color: var(--ink-2);
+}
+.stats dd {
+  margin: 0;
+  font-family: var(--mono);
+  text-align: right;
+}
+.stats .big {
+  font-size: 22px;
+  font-weight: 800;
+  font-family: var(--font);
+  color: var(--ink);
+}
+.progress {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--route);
+  margin-bottom: 10px;
+}
+.card-h {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin: 14px 0 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.review {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.review .none {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.review li.item {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-left: 5px solid var(--flag);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.review li.item.failed {
+  border-left-color: var(--fail);
+}
+.review .where {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.review .where .km {
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.review .note {
+  color: var(--ink-2);
+  margin: 2px 0 8px;
+  line-height: 1.35;
+}
+.review .acts {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.review .acts button {
+  padding: 5px 8px;
+  font-size: 12.5px;
+}
+.key {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  display: grid;
+  gap: 5px;
+}
+.key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.key .key-gap {
+  margin-top: 6px;
+}
+.k-line,
+.k-way {
+  width: 28px;
+  height: 0;
+  border-top: 4px solid;
+  flex: none;
+}
+.k-snapped {
+  border-color: var(--route);
+}
+.k-straight {
+  border-top-style: dotted;
+  border-color: var(--route);
+}
+.k-flagged {
+  border-color: var(--flag);
+}
+.k-recording {
+  border-color: var(--rec);
+}
+.k-ghost {
+  border-top: 2px dotted var(--ink-2);
+}
+.k-way {
+  border-top-width: 3px;
+  box-shadow: 0 0 0 1px rgb(29 42 34 / 0.45);
+}
+.k-footpath {
+  border-color: #f2c200;
+}
+.k-bridleway {
+  border-color: #1f63c6;
+}
+.k-byway {
+  border-color: #c0322b;
+}
+.k-path {
+  border-top-style: dashed;
+  border-color: #7a8a80;
+}
+.tips {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.45;
+  margin: 14px 0 0;
+}
+kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: #fff;
+}
+
+/* ---------- map marks ---------- */
+.anchor {
+  display: grid !important;
+  place-items: center;
+}
+.anchor i {
+  /* a waymark disc */
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  font-style: normal;
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1;
+  padding-top: 1px;
+  transition: transform 0.12s;
+}
+.anchor.terminus i {
+  width: 22px;
+  height: 22px;
+}
+.anchor.start i {
+  background: var(--waymark);
+}
+.anchor.finish i {
+  background: var(--ink);
+  color: #fff;
+}
+.anchor.in-range i {
+  background: var(--ink);
+  border-color: #fff;
+}
+.anchor.selected i {
+  outline: 3px solid var(--route);
+  outline-offset: 1px;
+}
+.leaflet-marker-draggable.anchor {
+  cursor: grab;
+}
+.anchor:hover i {
+  transform: scale(1.25);
+}
+.zoom-mid .anchor.via i {
+  transform: scale(0.65);
+}
+.zoom-far .anchor.via:not(.selected):not(.in-range) {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anchor i {
+    transition: none;
+  }
+}
+.move-handle {
+  display: grid !important;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--waymark);
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 18px;
+  cursor: move;
+}
+/* popups */
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 14px;
+}
+.pop h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.pop p {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+.pop .acts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pop .acts button {
+  text-align: left;
+}
+
+/* ---------- dialog & toast ---------- */
+.dialog {
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0;
+  width: min(420px, calc(100% - 32px));
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.dialog::backdrop {
+  background: rgb(29 42 34 / 0.4);
+}
+.dialog form {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.dialog .check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.dialog .check b {
+  color: var(--ink);
+}
+.dialog .check input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--route);
+}
+.dialog .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.dialog .field input,
+.dialog .field select {
+  font-weight: 400;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #fff;
+}
+.dialog small {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.toast {
+  position: fixed;
+  z-index: 3000;
+  left: 50%;
+  top: calc(var(--bar-h) + 14px);
+  transform: translate(-50%, -8px);
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  max-width: calc(100% - 24px);
+}
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.toast.error {
+  background: var(--fail);
+}
+.drop-target .map::after {
+  content: 'Drop the GPX file to open it';
+  position: absolute;
+  inset: 12px;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--ink);
+  border-radius: var(--radius);
+  background: rgb(242 194 0 / 0.25);
+  font-weight: 800;
+  font-size: 20px;
+}
+
+/* ---------- small screens (phone) ---------- */
+@media (max-width: 760px) {
+  :root {
+    --bar-h: auto;
+  }
+  .bar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+  .brand {
+    display: none;
+  }
+  .route-name {
+    font-size: 17px;
+    flex-basis: 100%;
+  }
+  .bar-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .bar-actions button {
+    padding: 8px 10px;
+  }
+  #snap-all-btn {
+    flex: 1;
+  }
+  .card {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 55%;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .card-toggle {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 0;
+    background: var(--paper);
+    padding: 12px 16px;
+    text-align: left;
+  }
+  .card-toggle::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--rule);
+    margin: -4px auto 8px;
+  }
+  .card[data-collapsed='true'] .card-body {
+    display: none;
+  }
+  .modebar {
+    bottom: calc(var(--card-h, 48px) + 12px);
+  }
+  .rangebar {
+    bottom: calc(var(--card-h, 48px) + 66px);
+  }
+  .modebar button {
+    padding: 9px 12px;
+  }
+}
