@@ -1170,3 +1170,90 @@ kbd {
     bottom: calc(var(--card-h, 48px) + 62px);
   }
 }
+
+/* ---------- elevation ---------- */
+.elev-chart {
+  min-height: 20px;
+}
+.elev-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  cursor: crosshair;
+  border-radius: 6px;
+}
+.elev-svg:focus-visible {
+  outline: 3px solid var(--route);
+  outline-offset: 2px;
+}
+.elev-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.elev-area {
+  fill: var(--ink);
+  opacity: 0.1;
+}
+.elev-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.elev-label,
+.elev-read {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  fill: var(--ink-2);
+}
+.elev-label.end {
+  text-anchor: end;
+}
+.elev-read {
+  fill: var(--ink);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.elev-vline {
+  stroke: var(--route);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.elev-dot {
+  fill: var(--route);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.elev-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.elev-stats:empty {
+  display: none;
+}
+.elev-msg {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.elev-here {
+  display: grid !important;
+  place-items: center;
+  pointer-events: none;
+}
+.elev-here i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--route);
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+}

@@ -23,7 +23,7 @@ export function footpathAlongNayland() {
   };
 }
 
-export async function mockServers(page: Page, opts: { failEvery?: number; footpath?: boolean; overpassCalls?: { n: number } } = {}) {
+export async function mockServers(page: Page, opts: { failEvery?: number; footpath?: boolean; overpassCalls?: { n: number }; elevationCalls?: { n: number } } = {}) {
   let n = 0;
   await page.route('https://brouter.de/**', async (route) => {
     n++;
@@ -48,6 +48,15 @@ export async function mockServers(page: Page, opts: { failEvery?: number; footpa
     return route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify(opts.footpath ? footpathAlongNayland() : { elements: [] }),
+    });
+  });
+  // Elevation: a gentle hill, from the latitude.
+  await page.route('https://api.open-meteo.com/**', (route) => {
+    const lats = new URL(route.request().url()).searchParams.get('latitude')!.split(',').map(Number);
+    if (opts.elevationCalls) opts.elevationCalls.n++;
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ elevation: lats.map((l) => 20 + Math.round(Math.sin((l - 51.96) * 600) * 15)) }),
     });
   });
   await page.route('https://overpass.kumi.systems/**', (route) =>

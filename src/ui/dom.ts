@@ -64,3 +64,8 @@ export function dist(m: number, u: Units = units): string {
 export function otherDist(m: number): string {
   return dist(m, units === 'mi' ? 'km' : 'mi');
 }
+
+/** A height in the chosen units: feet with miles, metres with km. */
+export function height(m: number, u: Units = units): string {
+  return u === 'mi' ? `${Math.round(m * FT_PER_M)} ft` : `${Math.round(m)} m`;
+}

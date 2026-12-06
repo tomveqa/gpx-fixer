@@ -1,8 +1,10 @@
-import { lineLength, meanDistance } from '../geo/geometry';
+import { lineLength, meanDistance, type LatLng } from '../geo/geometry';
 import { routeLength, routeLine, type Route } from '../model/route';
 import type { Store } from '../app/store';
 import type { Coverage } from '../paths/coverage';
-import { $, button, dist, getUnits, h, otherDist, type Action } from './dom';
+import { naismith, walkingTime, type Profile } from '../elevation/elevation';
+import { ElevationChart } from './elevationChart';
+import { $, button, dist, getUnits, h, height, otherDist, type Action } from './dom';
 
 export interface ReviewHandlers {
   show(i: number): void;
@@ -10,7 +12,12 @@ export interface ReviewHandlers {
   straight(i: number): void;
   addVia(i: number): void;
   retry(i: number): void;
+  /** A spot on the elevation chart is hovered (null: none). */
+  hoverElevation(p: LatLng | null): void;
+  retryElevation(): void;
 }
+
+export type ElevationState = { profile: Profile } | { loading: true } | { error: string } | null;
 
 /** Distance from the start of the route to the start of each segment. */
 export function chainage(r: Route): number[] {
@@ -28,6 +35,35 @@ export class Panel {
   private matchText = '';
   private coverage: Coverage | null = null;
   private coveragePartial = false;
+  private elevation: ElevationState = null;
+  private chart: ElevationChart;
+  private chartUnits = getUnits();
+
+  /** The elevation profile has loaded, is loading, or failed. */
+  setElevation(state: ElevationState): void {
+    this.elevation = state;
+    this.renderElevation();
+    this.render();
+  }
+
+  private renderElevation(): void {
+    const e = this.elevation;
+    this.chartUnits = getUnits();
+    const stats = $('elev-stats');
+    stats.textContent = '';
+    $('sum-elev').textContent = '';
+    if (!this.store.hasRoute || !e) return this.chart.message(this.store.hasRoute ? '' : 'Open a route to see its hills.');
+    if ('loading' in e) return this.chart.message('Getting heights…');
+    if ('error' in e) return this.chart.message(`No heights yet: ${e.error}`, () => this.handlers.retryElevation());
+    const p = e.profile;
+    this.chart.render(p);
+    stats.replaceChildren(
+      h('span', { textContent: `↗ ${height(p.ascent)} up` }),
+      h('span', { textContent: `↘ ${height(p.descent)} down` }),
+      h('span', { textContent: `${height(p.min)}–${height(p.max)}` }),
+    );
+    $('sum-elev').textContent = `↗ ${height(p.ascent)}`;
+  }
 
   /** `partial`: footpath data for some of the route's area hasn't downloaded yet. */
   setCoverage(c: Coverage | null, partial = false): void {
@@ -40,6 +76,7 @@ export class Panel {
     private readonly store: Store,
     private readonly handlers: ReviewHandlers,
   ) {
+    this.chart = new ElevationChart($('elev-chart'), (p) => this.handlers.hoverElevation(p));
     const card = $('card');
     const ui = loadUi();
     const phone = window.matchMedia('(max-width: 760px)').matches;
@@ -110,6 +147,8 @@ export class Panel {
     if (this.store.hasRoute) {
       row('Distance', dist(total), 'big units-toggle');
       row('', otherDist(total), 'units-toggle');
+      const prof = this.elevation && 'profile' in this.elevation ? this.elevation.profile : null;
+      row(prof ? 'Walking time' : 'Walking time (flat)', walkingTime(naismith(total, prof?.ascent ?? 0)));
       if (this.coverage && this.coverage.total > 0) {
         const c = this.coverage;
         const on = c.metres.footpath + c.metres.bridleway + c.metres.byway;
@@ -150,6 +189,7 @@ export class Panel {
     prog.hidden = busy === 0;
     prog.textContent = busy ? `Finding paths for ${busy} section${busy === 1 ? '' : 's'}…` : '';
 
+    if (this.chartUnits !== getUnits()) this.renderElevation();
     this.renderReview(r);
     this.measure();
   }

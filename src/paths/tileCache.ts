@@ -1,3 +1,4 @@
+import { openDb, req } from '../storage/db';
 import type { PathWay } from './overpass';
 
 export interface CachedTile {
@@ -43,28 +44,11 @@ export class MemoryTileCache implements TileCache {
   }
 }
 
-const DB_NAME = 'gpxfixer';
 const STORE = 'pathTiles';
-
-function req<T>(r: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
 
 /** Footpath tiles saved in the browser's IndexedDB, so they load instantly next time. */
 export class IdbTileCache implements TileCache {
-  private db: Promise<IDBDatabase>;
-
-  constructor() {
-    this.db = new Promise((resolve, reject) => {
-      const open = indexedDB.open(DB_NAME, 1);
-      open.onupgradeneeded = () => open.result.createObjectStore(STORE);
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-  }
+  private db = openDb();
 
   private async store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
     return (await this.db).transaction(STORE, mode).objectStore(STORE);

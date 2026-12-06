@@ -259,6 +259,26 @@ export class RouteLayer {
     }
   }
 
+  private hover: L.Marker | null = null;
+
+  /** Marks the spot being read on the elevation chart. */
+  showHover(p: LatLng | null): void {
+    if (!p) {
+      this.hover?.remove();
+      this.hover = null;
+      return;
+    }
+    if (!this.hover) {
+      this.hover = L.marker(ll(p), {
+        icon: L.divIcon({ className: 'elev-here', html: '<i></i>', iconSize: [18, 18] }),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 2500,
+      }).addTo(this.map);
+    }
+    this.hover.setLatLng(ll(p));
+  }
+
   fitTo(points: LatLng[]): void {
     if (points.length === 0) return;
     // Keep the route clear of the route card (left on desktop, bottom sheet on phones).

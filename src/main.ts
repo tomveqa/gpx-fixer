@@ -38,6 +38,8 @@ import { PathStore, type LoadResult } from './paths/overpass';
 import { RIGHTS_OF_WAY, routeCoverage, type RightOfWay } from './paths/coverage';
 import { defaultTileCache } from './paths/tileCache';
 import { PROFILES, Router } from './routing/brouter';
+import { ElevationService } from './elevation/elevation';
+import { kv } from './storage/db';
 import { Snapper } from './routing/snapper';
 import { $, button, dist, getUnits, h, setUnits, toast, type Action } from './ui/dom';
 import { baseName, exportGpx, readFile } from './ui/fileIO';
@@ -270,7 +272,39 @@ const panel = new Panel(store, {
   straight: (i) => store.commit(setSegmentMode(store.route, i, 'straight')),
   addVia: (i) => addViaPoint(i),
   retry: (i) => store.commit(replaceSegment(store.route, i, pendingSnap(store.route.anchors[i], store.route.anchors[i + 1]))),
+  hoverElevation: (p) => routeLayer.showHover(p),
+  retryElevation: () => scheduleElevation(0),
 });
+
+// ---------- elevation ----------
+const elevation = new ElevationService(kv<number>('elevation'));
+let elevationTimer: number | undefined;
+let elevationJob: AbortController | null = null;
+/** Heights are fetched once the route settles (not while sections are still being snapped). */
+function scheduleElevation(delay = 1200): void {
+  window.clearTimeout(elevationTimer);
+  const r = store.route;
+  if (r.anchors.length < 2) {
+    elevationJob?.abort();
+    panel.setElevation(null);
+    return;
+  }
+  if (r.segments.some((s) => s.status === 'pending')) return;
+  elevationTimer = window.setTimeout(async () => {
+    elevationJob?.abort();
+    const job = (elevationJob = new AbortController());
+    const shown = store.route;
+    const slow = window.setTimeout(() => panel.setElevation({ loading: true }), 600);
+    try {
+      const profile = await elevation.profile(routeLine(shown), job.signal);
+      if (job === elevationJob) panel.setElevation({ profile });
+    } catch (e) {
+      if (job === elevationJob && (e as Error).name !== 'AbortError') panel.setElevation({ error: (e as Error).message });
+    } finally {
+      window.clearTimeout(slow);
+    }
+  }, delay);
+}
 
 let saveTimer: number | undefined;
 store.subscribe((reason) => {
@@ -295,6 +329,7 @@ store.subscribe((reason) => {
   renderOptimise();
   if (reason !== 'view') scheduleCoverage();
   if (reason !== 'view') snapper.sync();
+  if (reason !== 'view') scheduleElevation(reason === 'load' ? 0 : 1200);
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => store.saveSession(), 600);
 });
