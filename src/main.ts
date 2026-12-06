@@ -10,6 +10,17 @@ import { baseLayers, createPanes, PATH_MIN_ZOOM, PATH_STYLE, PathOverlay } from 
 import { RouteLayer } from './map/routeLayer';
 import { RouteMarkers } from './map/markers';
 import {
+  addWaypoint,
+  newWaypointId,
+  removeWaypoint,
+  updateWaypoint,
+  importWaypoints,
+  waypointsOf,
+  WAYPOINT_TYPES,
+  type Waypoint,
+  type WaypointType,
+} from './model/waypoints';
+import {
   acceptSegment,
   applyOptimized,
   appendAnchor,
@@ -90,6 +101,11 @@ const routeLayer = new RouteLayer(map, {
     if (!r || r.b === null) return;
     store.commit(translateRange(store.route, r.a, r.b, dLat, dLon));
   },
+  onWaypointClick: (id) => {
+    const w = waypointsOf(store.route).find((x) => x.id === id);
+    if (w) void editWaypoint(w);
+  },
+  onWaypointMove: (id, p) => store.commit(updateWaypoint(store.route, id, { lat: p.lat, lon: p.lon })),
 });
 
 const markers = new RouteMarkers();
@@ -290,6 +306,10 @@ const panel = new Panel(store, {
   retry: (i) => store.commit(replaceSegment(store.route, i, pendingSnap(store.route.anchors[i], store.route.anchors[i + 1]))),
   hoverElevation: (p) => routeLayer.showHover(p),
   retryElevation: () => scheduleElevation(0),
+  showWaypoint: (id) => {
+    const w = waypointsOf(store.route).find((x) => x.id === id);
+    if (w) map.setView([w.lat, w.lon], Math.max(map.getZoom(), 16));
+  },
 });
 
 // ---------- elevation ----------
@@ -332,6 +352,7 @@ store.subscribe((reason) => {
   if (reason !== 'view') markers.render(routeLine(store.route), store.settings.units);
   const r = store.route;
   routeLayer.render(r, store.mode, store.range, store.selectedAnchor);
+  routeLayer.renderWaypoints(waypointsOf(r));
   if (reason === 'load') {
     routeLayer.renderGhost(r.original);
     routeLayer.renderReference(store.reference?.points ?? null);
@@ -454,6 +475,7 @@ function anchorClicked(i: number, at: L.LatLng): void {
   if (i === 0 || i === last) {
     actions.push({ label: 'Reverse the direction', run: () => store.commit(reverseRoute(store.route)) });
   }
+  actions.push({ label: 'Add a waypoint here', run: () => void editWaypoint({ lat: r.anchors[i].lat, lon: r.anchors[i].lon }) });
   const title = i === 0 ? 'Start' : i === last ? (isLoop(r) ? 'Finish (same as start)' : 'Finish') : `Point ${i + 1}`;
   popup(at, title, null, actions);
 }
@@ -561,6 +583,57 @@ const walking = setupWalking({
   },
 });
 
+// ---------- waypoints ----------
+const wptDialog = $<HTMLDialogElement>('wpt-dialog');
+$('wpt-types').append(
+  ...(Object.entries(WAYPOINT_TYPES) as [WaypointType, (typeof WAYPOINT_TYPES)[WaypointType]][]).map(([t, v]) =>
+    h('label', {}, h('input', { type: 'radio', name: 'wpt-type', value: t }), `${v.icon} ${v.label}`),
+  ),
+);
+
+/** Opens the waypoint editor: for a new waypoint at a spot, or to change or delete an existing one. */
+function editWaypoint(w: Waypoint | LatLng): Promise<void> {
+  const existing = 'id' in w ? w : null;
+  $('wpt-title').textContent = existing ? 'Waypoint' : 'Add a waypoint';
+  $('wpt-delete').hidden = !existing;
+  const name = $<HTMLInputElement>('wpt-name');
+  name.value = existing?.name ?? '';
+  const type = existing?.type ?? 'other';
+  wptDialog.querySelectorAll<HTMLInputElement>('input[name=wpt-type]').forEach((r) => (r.checked = r.value === type));
+  wptDialog.returnValue = '';
+  wptDialog.showModal();
+  name.focus();
+  return new Promise((resolve) =>
+    wptDialog.addEventListener(
+      'close',
+      () => {
+        const picked = (wptDialog.querySelector<HTMLInputElement>('input[name=wpt-type]:checked')?.value ?? 'other') as WaypointType;
+        const label = name.value.trim();
+        if (wptDialog.returnValue === 'delete' && existing) store.commit(removeWaypoint(store.route, existing.id));
+        else if (wptDialog.returnValue === 'save' && existing) store.commit(updateWaypoint(store.route, existing.id, { name: label, type: picked }));
+        else if (wptDialog.returnValue === 'save') {
+          store.commit(addWaypoint(store.route, { id: newWaypointId(), lat: w.lat, lon: w.lon, name: label, type: picked }));
+        }
+        resolve();
+      },
+      { once: true },
+    ),
+  );
+}
+// Pressing Enter in the name field saves.
+$('wpt-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    wptDialog.close('save');
+  }
+});
+
+// Right-click (or long-press on a phone) on the map.
+map.on('contextmenu', (e: L.LeafletMouseEvent) => {
+  if (!store.hasRoute) return;
+  popup(e.latlng, 'Here', null, [{ label: 'Add a waypoint here', run: () => void editWaypoint({ lat: e.latlng.lat, lon: e.latlng.lng }) }]);
+});
+
 map.on('click', (e: L.LeafletMouseEvent) => {
   if (store.mode === 'draw') drawAt({ lat: e.latlng.lat, lon: e.latlng.lng });
   else if (store.selectedAnchor !== null) {
@@ -623,7 +696,10 @@ async function openRouteFile(file: File): Promise<void> {
   try {
     const g = parseGpx(await readFile(file), baseName(file.name));
     if (store.dirty && store.hasRoute && !confirm(`Replace “${store.route.name}”? Your changes haven’t been exported.`)) return;
-    const route = routeFromPoints(g.name, g.points);
+    const route = {
+      ...routeFromPoints(g.name, g.points),
+      waypoints: importWaypoints(g.waypoints, g.points),
+    };
     store.reference = null;
     store.load(route);
     routeLayer.fitTo(route.anchors);
@@ -715,7 +791,14 @@ async function exportRoute(withRoutePoints: boolean): Promise<void> {
   const toCheck = r.segments.filter((s) => s.status === 'flagged').length;
   if (pending && !confirm(`${pending} section(s) are still being snapped. Export anyway?`)) return;
   if (toCheck && !confirm(`${toCheck} section(s) still need checking. Export anyway?`)) return;
-  const res = await exportGpx(r.name, routeLine(r), withRoutePoints ? { routePoints: r.anchors } : {});
+  const waypoints = waypointsOf(r).map((w) => ({
+    lat: w.lat,
+    lon: w.lon,
+    name: w.name || WAYPOINT_TYPES[w.type].label,
+    sym: WAYPOINT_TYPES[w.type].sym,
+    type: WAYPOINT_TYPES[w.type].label,
+  }));
+  const res = await exportGpx(r.name, routeLine(r), withRoutePoints ? { routePoints: r.anchors, waypoints } : { waypoints });
   if (res !== 'cancelled') {
     store.dirty = false;
     store.saveSession();

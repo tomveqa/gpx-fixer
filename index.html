@@ -128,6 +128,10 @@
             <summary><span class="sec-title">Needs checking</span><span id="sum-review" class="sum"></span></summary>
             <ol id="review" class="review"></ol>
           </details>
+          <details id="wpt-sec" class="sec" data-sec="waypoints" open hidden>
+            <summary><span class="sec-title">Waypoints</span><span id="sum-wpts" class="sum"></span></summary>
+            <ol id="wpt-list" class="wpt-list"></ol>
+          </details>
           <details class="sec" data-sec="key" open>
             <summary><span class="sec-title">Key</span></summary>
             <ul class="key">
@@ -154,7 +158,8 @@
             </div>
             <p class="tips">
               Drag a point to move it. Hold <kbd>Alt</kbd> while dragging to stop it jumping onto a path.
-              Right-click a point (or long-press on a phone) to delete it.
+              Right-click a point (or long-press on a phone) to delete it. Right-click (or long-press) the map to
+              add a waypoint, such as a car park or pub.
             </p>
           </details>
         </div>
@@ -197,6 +202,25 @@
           <small>Footpaths are saved so they appear instantly. Areas older than 60 days update on their own.</small>
         </div>
         <div class="dialog-actions">
+          <button value="cancel" type="submit" class="quiet">Cancel</button>
+          <button value="save" type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="wpt-dialog" class="dialog">
+      <form method="dialog">
+        <h2 id="wpt-title">Waypoint</h2>
+        <label class="field">
+          <span>Name</span>
+          <input id="wpt-name" type="text" autocomplete="off" spellcheck="false" placeholder="For example, The Anchor Inn" />
+        </label>
+        <fieldset id="wpt-types" class="wpt-types">
+          <legend>Type</legend>
+        </fieldset>
+        <div class="dialog-actions">
+          <button id="wpt-delete" value="delete" type="submit" class="danger">Delete</button>
+          <span class="grow"></span>
           <button value="cancel" type="submit" class="quiet">Cancel</button>
           <button value="save" type="submit" class="primary">Save</button>
         </div>

@@ -7,6 +7,14 @@ export interface ParsedGpx {
   /** The main line: all track segments joined; else the route; else the waypoints. */
   points: LatLng[];
   source: 'track' | 'route' | 'waypoints';
+  /** Named waypoints, when the file also has a track or route. */
+  waypoints: ParsedWaypoint[];
+}
+
+export interface ParsedWaypoint extends LatLng {
+  name: string;
+  sym: string;
+  type: string;
 }
 
 function readPoint(el: Element): LatLng | null {
@@ -50,11 +58,17 @@ export function parseGpx(text: string, fallbackName = 'Route'): ParsedGpx {
 
   const collect = (els: Element[]) => els.map(readPoint).filter((p): p is LatLng => p !== null);
 
+  const wptEls = byLocalName(root, 'wpt');
+  const waypoints = wptEls.flatMap((el): ParsedWaypoint[] => {
+    const p = readPoint(el);
+    if (!p) return [];
+    return [{ lat: p.lat, lon: p.lon, name: directChildText(el, 'name'), sym: directChildText(el, 'sym'), type: directChildText(el, 'type') }];
+  });
   const trkpts = collect(byLocalName(root, 'trkpt'));
-  if (trkpts.length >= 2) return { name, points: trkpts, source: 'track' };
+  if (trkpts.length >= 2) return { name, points: trkpts, source: 'track', waypoints };
   const rtepts = collect(byLocalName(root, 'rtept'));
-  if (rtepts.length >= 2) return { name, points: rtepts, source: 'route' };
-  const wpts = collect(byLocalName(root, 'wpt'));
-  if (wpts.length >= 2) return { name, points: wpts, source: 'waypoints' };
+  if (rtepts.length >= 2) return { name, points: rtepts, source: 'route', waypoints };
+  const wpts = collect(wptEls);
+  if (wpts.length >= 2) return { name, points: wpts, source: 'waypoints', waypoints: [] };
   throw new GpxError('No track, route or waypoints found in this GPX file.');
 }

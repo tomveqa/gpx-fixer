@@ -4,6 +4,7 @@ import type { Route, Segment } from '../model/route';
 import type { Mode, RangeSelection } from '../app/store';
 import type { CoverageRun } from '../paths/coverage';
 import { EDGE_PANE, PATH_STYLE, ROUTE_PANE } from './layers';
+import { WAYPOINT_TYPES, type Waypoint } from '../model/waypoints';
 
 export interface RouteLayerHandlers {
   onAnchorDragEnd(i: number, p: LatLng, free: boolean): void;
@@ -11,6 +12,8 @@ export interface RouteLayerHandlers {
   onAnchorDelete(i: number): void;
   onSegmentClick(i: number, at: L.LatLng): void;
   onRangeMove(dLat: number, dLon: number): void;
+  onWaypointClick(id: string): void;
+  onWaypointMove(id: string, p: LatLng): void;
 }
 
 export const COLORS = {
@@ -256,6 +259,34 @@ export class RouteLayer {
         keyboard: false,
         zIndexOffset: 1500,
       }).addTo(this.proposal);
+    }
+  }
+
+  private waypoints = L.layerGroup();
+
+  /** Named waypoints as pins: drag to move, tap to rename or delete. */
+  renderWaypoints(list: readonly Waypoint[]): void {
+    if (!this.map.hasLayer(this.waypoints)) this.waypoints.addTo(this.map);
+    this.waypoints.clearLayers();
+    for (const w of list) {
+      const m = L.marker(ll(w), {
+        icon: L.divIcon({
+          className: `wpt wpt-${w.type}`,
+          html: `<span aria-hidden="true"><b>${WAYPOINT_TYPES[w.type].icon}</b></span>`,
+          iconSize: [30, 36],
+          iconAnchor: [15, 35],
+        }),
+        draggable: true,
+        title: w.name || WAYPOINT_TYPES[w.type].label,
+        zIndexOffset: 1200,
+      });
+      m.on('click', (e) => {
+        L.DomEvent.stop(e);
+        this.h.onWaypointClick(w.id);
+      });
+      m.on('contextmenu', (e) => L.DomEvent.stop(e));
+      m.on('dragend', () => this.h.onWaypointMove(w.id, toLatLng(m.getLatLng())));
+      m.addTo(this.waypoints);
     }
   }
 

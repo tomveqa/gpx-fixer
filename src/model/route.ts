@@ -7,6 +7,7 @@ import {
   simplifyIndices,
   type LatLng,
 } from '../geo/geometry';
+import type { Waypoint } from './waypoints';
 
 /**
  * straight  – a straight line between the two anchors (what old hand-plotted GPX files are made of)
@@ -39,6 +40,8 @@ export interface Route {
   segments: Segment[];
   /** The line as originally imported, drawn as a faint "ghost" for comparison. */
   original: LatLng[];
+  /** Named places along the way (car park, pub…). Missing in routes saved before waypoints existed. */
+  waypoints?: Waypoint[];
 }
 
 /** Hand-plotted routes have widely spaced points; recordings are dense. */

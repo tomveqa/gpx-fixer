@@ -1,4 +1,5 @@
-import { lineLength, meanDistance, type LatLng } from '../geo/geometry';
+import { haversine, lineLength, meanDistance, nearestPointOnLine, type LatLng } from '../geo/geometry';
+import { WAYPOINT_TYPES, waypointsOf } from '../model/waypoints';
 import { routeLength, routeLine, type Route } from '../model/route';
 import type { Store } from '../app/store';
 import type { Coverage } from '../paths/coverage';
@@ -15,6 +16,7 @@ export interface ReviewHandlers {
   /** A spot on the elevation chart is hovered (null: none). */
   hoverElevation(p: LatLng | null): void;
   retryElevation(): void;
+  showWaypoint(id: string): void;
 }
 
 export type ElevationState = { profile: Profile } | { loading: true } | { error: string } | null;
@@ -191,6 +193,7 @@ export class Panel {
 
     if (this.chartUnits !== getUnits()) this.renderElevation();
     this.renderReview(r);
+    this.renderWaypoints(r);
     this.measure();
   }
 
@@ -249,6 +252,29 @@ export class Panel {
     }
   }
 
+  private renderWaypoints(r: Route): void {
+    const list = waypointsOf(r);
+    $('wpt-sec').hidden = list.length === 0;
+    $('sum-wpts').textContent = list.length ? String(list.length) : '';
+    const line = routeLine(r);
+    const items = list
+      .map((w) => ({ w, at: line.length > 1 ? distanceAlong(line, w) : 0 }))
+      .sort((a, b) => a.at - b.at);
+    $('wpt-list').replaceChildren(
+      ...items.map(({ w, at }) => {
+        const b = h(
+          'button',
+          { type: 'button', title: 'Show on the map' },
+          h('span', { class: 'wpt-ico', textContent: WAYPOINT_TYPES[w.type].icon }),
+          h('span', { class: 'wpt-name', textContent: w.name || WAYPOINT_TYPES[w.type].label }),
+          line.length > 1 ? h('span', { class: 'wpt-at', textContent: dist(at) }) : null,
+        );
+        b.addEventListener('click', () => this.handlers.showWaypoint(w.id));
+        return h('li', {}, b);
+      }),
+    );
+  }
+
   /** Comparing against a recording is slowish, so it is debounced. */
   private scheduleMatch(): void {
     window.clearTimeout(this.matchTimer);
@@ -266,6 +292,12 @@ export class Panel {
       }
     }, 400);
   }
+}
+
+/** How far along the route (from the start) the point nearest to p is. */
+function distanceAlong(line: readonly LatLng[], p: LatLng): number {
+  const near = nearestPointOnLine(p, line);
+  return lineLength(line.slice(0, near.index + 1)) + haversine(line[near.index], near.point);
 }
 
 interface UiState {
