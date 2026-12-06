@@ -1257,3 +1257,76 @@ kbd {
   border: 3px solid #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }
+
+/* ---------- distance markers & direction arrows ---------- */
+.dist-mark {
+  display: grid !important;
+  place-items: center;
+  pointer-events: none;
+}
+.dist-mark b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 1px 4px 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--waymark);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1;
+  box-shadow: 0 0 0 2px #fff;
+}
+.dir-arrow {
+  display: grid !important;
+  place-items: center;
+  pointer-events: none;
+}
+.dir-arrow i {
+  /* a chevron pointing up (north) before rotation */
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 11px solid #fff;
+  filter: drop-shadow(0 0 1.5px rgb(29 42 34 / 0.9));
+}
+.zoom-far .dir-arrow {
+  display: none !important;
+}
+.k-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  flex: none;
+  font-style: normal;
+}
+.key .k-mark {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--waymark);
+  background: var(--ink);
+  border-radius: 10px;
+  width: 20px;
+  height: 20px;
+  margin: 0 4px;
+  padding-top: 1px;
+}
+.k-arrow {
+  width: 28px;
+  height: 8px;
+  flex: none;
+  background: var(--route);
+  position: relative;
+}
+.k-arrow::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: -1px;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 9px solid #fff;
+}

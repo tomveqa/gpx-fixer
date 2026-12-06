@@ -24,3 +24,19 @@ test('elevation profile, climb and walking time', async ({ page }) => {
   await expect(page.locator('.elev-svg')).toBeVisible();
   expect(calls.n).toBe(before);
 });
+
+test('mile markers and direction arrows, switchable and remembered', async ({ page }) => {
+  await mockServers(page);
+  await openNayland(page);
+  await expect(page.locator('.dist-mark')).toHaveCount(5); // 5.12 mi
+  expect(await page.locator('.dir-arrow').count()).toBeGreaterThan(10);
+  await page.locator('#stats dd.big').click(); // switch to km
+  await expect(page.locator('.dist-mark')).toHaveCount(8); // 8.23 km
+  // Turn the markers off in the layers menu; it stays off after a reload.
+  await page.locator('.leaflet-control-layers').hover();
+  await page.getByLabel('Distance markers').uncheck();
+  await expect(page.locator('.dist-mark')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.dir-arrow').first()).toBeAttached();
+  await expect(page.locator('.dist-mark')).toHaveCount(0);
+});

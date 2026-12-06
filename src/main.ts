@@ -8,6 +8,7 @@ import { optimizableRuns, optimizePoints, type OptimizeResult } from './routing/
 import { GpxError, parseGpx } from './gpx/parse';
 import { baseLayers, createPanes, PATH_MIN_ZOOM, PATH_STYLE, PathOverlay } from './map/layers';
 import { RouteLayer } from './map/routeLayer';
+import { RouteMarkers } from './map/markers';
 import {
   acceptSegment,
   applyOptimized,
@@ -91,6 +92,11 @@ const routeLayer = new RouteLayer(map, {
   },
 });
 
+const markers = new RouteMarkers();
+/** Overlays you've switched off, remembered between visits. */
+const OVERLAYS_KEY = 'gpxfixer.overlaysOff';
+const overlaysOff = new Set<string>(JSON.parse(localStorage.getItem(OVERLAYS_KEY) ?? '[]') as string[]);
+
 function setupLayers(): void {
   const bases = baseLayers(store.settings.osKey);
   const preferred = localStorage.getItem('gpxfixer.base') ?? 'Street map';
@@ -105,6 +111,8 @@ function setupLayers(): void {
         'Footpaths & bridleways': pathOverlay.group,
         'Original route': routeLayer.ghost,
         'My recording': routeLayer.reference,
+        'Distance markers': markers.distance,
+        'Direction arrows': markers.arrows,
       },
       { position: 'topright', collapsed: true },
     )
@@ -112,10 +120,18 @@ function setupLayers(): void {
   if (!map.hasLayer(pathOverlay.group)) pathOverlay.group.addTo(map);
   if (!map.hasLayer(routeLayer.ghost)) routeLayer.ghost.addTo(map);
   if (!map.hasLayer(routeLayer.reference)) routeLayer.reference.addTo(map);
+  if (!overlaysOff.has('Distance markers')) markers.distance.addTo(map);
+  if (!overlaysOff.has('Direction arrows')) markers.arrows.addTo(map);
   // Keep the location buttons below the layers button.
   const loc = document.querySelector('.loc-ctl');
   loc?.parentElement?.append(loc);
 }
+map.on('overlayadd overlayremove', (ev) => {
+  const e = ev as L.LayersControlEvent;
+  if (e.type === 'overlayadd') overlaysOff.delete(e.name);
+  else overlaysOff.add(e.name);
+  localStorage.setItem(OVERLAYS_KEY, JSON.stringify([...overlaysOff]));
+});
 map.on('baselayerchange', (e: L.LayersControlEvent) => {
   currentBase = e.layer as L.TileLayer;
   localStorage.setItem('gpxfixer.base', e.name);
@@ -311,7 +327,9 @@ store.subscribe((reason) => {
   if (store.settings.units !== getUnits()) {
     setUnits(store.settings.units);
     renderScale();
+    markers.render(routeLine(store.route), store.settings.units);
   }
+  if (reason !== 'view') markers.render(routeLine(store.route), store.settings.units);
   const r = store.route;
   routeLayer.render(r, store.mode, store.range, store.selectedAnchor);
   if (reason === 'load') {

@@ -182,3 +182,40 @@ export function bounds(pts: readonly LatLng[]): { s: number; w: number; n: numbe
   }
   return { s, w, n, e };
 }
+
+/** Compass bearing from a to b, in degrees (0 = north, 90 = east). */
+export function bearing(a: LatLng, b: LatLng): number {
+  const RADI = Math.PI / 180;
+  const y = Math.sin((b.lon - a.lon) * RADI) * Math.cos(b.lat * RADI);
+  const x =
+    Math.cos(a.lat * RADI) * Math.sin(b.lat * RADI) -
+    Math.sin(a.lat * RADI) * Math.cos(b.lat * RADI) * Math.cos((b.lon - a.lon) * RADI);
+  return ((Math.atan2(y, x) / RADI) + 360) % 360;
+}
+
+export interface PointAlong {
+  point: LatLng;
+  /** Distance from the start (m). */
+  d: number;
+  /** Direction of travel there (degrees). */
+  bearing: number;
+}
+
+/** Points at first, first + every, first + 2·every … along the line (not past its end). */
+export function pointsAlong(line: readonly LatLng[], every: number, first = every): PointAlong[] {
+  const out: PointAlong[] = [];
+  let walked = 0;
+  let next = first;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    const len = haversine(a, b);
+    while (len > 0 && next <= walked + len) {
+      const t = (next - walked) / len;
+      out.push({ point: { lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t }, d: next, bearing: bearing(a, b) });
+      next += every;
+    }
+    walked += len;
+  }
+  return out;
+}
