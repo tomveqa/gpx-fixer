@@ -53,6 +53,17 @@ export function newWaypointId(): string {
 
 export const waypointsOf = (r: Route): Waypoint[] => r.waypoints ?? [];
 
+/** Waypoints as written to GPX, with a <sym> other apps understand. */
+export function gpxWaypoints(r: Route): { lat: number; lon: number; name: string; sym: string; type: string }[] {
+  return waypointsOf(r).map((w) => ({
+    lat: w.lat,
+    lon: w.lon,
+    name: w.name || WAYPOINT_TYPES[w.type].label,
+    sym: WAYPOINT_TYPES[w.type].sym,
+    type: WAYPOINT_TYPES[w.type].label,
+  }));
+}
+
 export function addWaypoint(r: Route, w: Waypoint): Route {
   return { ...r, waypoints: [...waypointsOf(r), w] };
 }

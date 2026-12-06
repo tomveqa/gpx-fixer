@@ -3,6 +3,7 @@ import { History } from '../model/history';
 import { emptyRoute, type Route } from '../model/route';
 import { DEFAULT_PROFILE } from '../routing/brouter';
 import type { Units } from '../ui/dom';
+import { newRouteId, type RouteRecord } from '../library/library';
 
 export type Mode = 'edit' | 'draw' | 'range';
 
@@ -51,6 +52,10 @@ export class Store {
   settings: Settings = loadSettings();
   /** Changed since the last export. */
   dirty = false;
+  /** Which "My routes" entry is open. */
+  routeId = newRouteId();
+  exportedAt: number | null = null;
+  fileName: string | undefined;
   /** Snap requests still out. */
   snapping = 0;
   private listeners: Listener[] = [];
@@ -86,13 +91,32 @@ export class Store {
     this.emit('route');
   }
 
-  load(route: Route): void {
+  /** Opens a route: a new one (gets a new id) or one from "My routes". */
+  load(route: Route, from?: Partial<Pick<RouteRecord, 'id' | 'exportedAt' | 'dirty' | 'fileName'>>): void {
     this.history.reset(route);
     this.range = null;
     this.selectedAnchor = null;
     this.mode = 'edit';
-    this.dirty = false;
+    this.routeId = from?.id ?? newRouteId();
+    this.exportedAt = from?.exportedAt ?? null;
+    this.dirty = from?.dirty ?? false;
+    this.fileName = from?.fileName;
     this.emit('load');
+  }
+
+  /** The open route as a "My routes" entry; null if there's nothing worth keeping. */
+  toRecord(): RouteRecord | null {
+    if (!this.hasRoute) return null;
+    return {
+      id: this.routeId,
+      name: this.route.name,
+      route: this.route,
+      reference: this.reference,
+      updatedAt: Date.now(),
+      exportedAt: this.exportedAt,
+      dirty: this.dirty,
+      fileName: this.fileName,
+    };
   }
 
   undo(): void {
@@ -147,7 +171,7 @@ export class Store {
         localStorage.removeItem(SESSION_KEY);
         return;
       }
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ route: this.route, reference: this.reference, dirty: this.dirty }));
+      localStorage.setItem(SESSION_KEY, JSON.stringify(this.toRecord()));
     } catch {
       /* too big for storage: skip autosave */
     }
@@ -157,11 +181,11 @@ export class Store {
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return false;
-      const s = JSON.parse(raw) as { route: Route; reference: Reference | null; dirty: boolean };
+      // Saved before "My routes" existed, there's no id: it gets one and joins the library.
+      const s = JSON.parse(raw) as Partial<RouteRecord> & { route: Route };
       if (!s.route?.anchors?.length) return false;
-      this.reference = s.reference;
-      this.load(s.route);
-      this.dirty = s.dirty;
+      this.reference = s.reference ?? null;
+      this.load(s.route, { id: s.id ?? newRouteId(), exportedAt: s.exportedAt ?? null, dirty: s.dirty ?? true, fileName: s.fileName });
       return true;
     } catch {
       return false;

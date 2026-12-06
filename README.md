@@ -4,7 +4,7 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
 
 ## Using it
 
-1. **Open GPX**: pick a `.gpx` file, or drop one onto the map.
+1. **Open GPX**: pick a `.gpx` file, or drop one onto the map. Pick or drop several at once and they all go into **My routes**.
 2. **Snap all to paths**: each straight section is routed along footpaths, bridleways and lanes using current OpenStreetMap data.
 3. **Check the route card.** Any section that changed a lot (a long detour, or a point far from any path) is listed under *Needs checking*:
    - **Show** zooms to it. The original line is shown as a grey dotted line.
@@ -15,6 +15,9 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
 5. **Export GPX** saves `<name> (fixed).gpx`:
    - **Track only**: the route line. This is best for following the walk in AllTrails.
    - **Track + route points**: also adds your points as a GPX route, for apps that rebuild a route from its points.
+   - **Save in your GPX folder**: appears once you've connected your GPX folder in **My routes** (desktop Chrome or Edge). It saves the fixed copy straight into that folder.
+
+   Named waypoints are always included.
 
    On a phone, export opens the share sheet, so you can save the file to Files/iCloud or open it in AllTrails.
 
@@ -29,6 +32,7 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
 | Extend the route / draw a new one | **Draw** → tap the map |
 | Change where a circular walk starts | Tap a point → *Start the walk here* |
 | Reverse the direction | Tap the start or finish → *Reverse the direction* |
+| Add a named waypoint (car park, pub, stile…) | Right-click the map (long-press on a phone) → *Add a waypoint here*. Drag it to move it, tap it to rename or delete it. |
 | Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
 
 ### Making a route by walking it
@@ -44,6 +48,20 @@ The walk is saved as you go, so a reload or a crash doesn't lose it.
 
 **On an iPhone:** web pages can't record while the screen is locked or another app is open. The app keeps the screen awake while you record, which uses battery. For long walks, record in AllTrails or Strava and import the recording afterwards.
 
+### My routes
+
+**My routes** (top bar) lists every route you've opened or drawn, saved in this browser as you work. Each one shows its distance and where it's got to: *59 straight*, *3 to check*, *Fixed ✓*, *Exported 6 Dec*. Tap a route to open it. You can also rename, export or delete it from there. **Import GPX files…** adds several files at once.
+
+On a computer with Chrome or Edge, **Choose folder…** connects your GPX folder (for example `iCloudDrive\GPX Files`). Its files are listed so you can open them, and Export can save `<name> (fixed).gpx` back into the same folder. The browser asks for permission again after a restart; press **Reconnect**. On an iPhone, import and export use the Files app instead.
+
+Routes are kept on this device only, so export anything you want to keep elsewhere.
+
+### Height, walking time and markers
+
+- **Elevation** on the route card shows the height profile, the total climb and descent, and the highest and lowest points. Hover over it or drag along it to see the spot on the map. Heights come from Open-Meteo's free elevation service and are saved on your device.
+- **Walking time** uses Naismith's rule: 5 km/h, plus 10 minutes for every 100 m of climbing.
+- **Mile (or km) markers** and **direction arrows** are drawn along the route. Switch either off in the layers menu.
+
 ### Using a recording of the walk
 
 If you've walked the route and recorded it (Strava: open the activity on strava.com → **⋯** → **Export GPX**), use **Add recording**. It appears in purple. Select a section and press **Use my recording** to copy exactly what you walked. The route card also shows the *Average gap to recording*, which tells you how closely the fixed route matches where you actually went.
@@ -58,7 +76,7 @@ The footpath map is downloaded the first time you look at an area and then saved
 
 ### The route card
 
-Tap the card's header to fold it into a slim bar, so you can see the whole map. Each section (stats, needs checking, key, footpath data & tips) opens and closes on its own. The app remembers both.
+Tap the card's header to fold it into a slim bar, so you can see the whole map. Each section (stats, elevation, needs checking, waypoints, key, footpath data & tips) opens and closes on its own. The app remembers both.
 
 ### Settings (⚙)
 
@@ -68,14 +86,15 @@ Tap the card's header to fold it into a slim bar, so you can see the whole map. 
 - **Routing style**: *Walking* prefers footpaths; *Shortest* takes any way.
 - **OS Data Hub API key**: adds an Ordnance Survey map layer (free key from [osdatahub.os.uk](https://osdatahub.os.uk)). The key is kept only in your browser.
 
-Your work is saved in the browser as you go, so you can close the tab and carry on later.
+Your work is saved in **My routes** as you go, so you can close the tab and carry on later.
 
 ## Where the data comes from
 
 - **Paths and snapping:** [OpenStreetMap](https://www.openstreetmap.org), routed by the free public [BRouter](https://brouter.de) server. The footpath overlay comes from the public Overpass API and is saved on your device after the first download. These are free community services, so they're sometimes busy. If so, the app tells you and you can try again.
+- **Heights:** the [Open-Meteo](https://open-meteo.com) elevation API (Copernicus terrain data).
 - **Maps:** OpenStreetMap, OpenTopoMap, Esri satellite imagery, and optionally Ordnance Survey.
 
-Your GPX files never leave your device. Only coordinates are sent to the routing and footpath services.
+Your GPX files never leave your device. Only coordinates are sent to the routing, footpath and elevation services.
 
 ## Development
 
@@ -94,6 +113,9 @@ The code is in `src/`:
 - `model/route.ts`: the route model. It holds the anchors and sections, and every edit is a pure function, so undo comes free.
 - `routing/`: the BRouter client, background snapper, change review and *Optimise points*.
 - `location/`: following your position and recording walks.
+- `elevation/`: the height profile and walking time.
+- `library/`: *My routes* and the connected GPX folder.
+- `storage/db.ts`: the shared IndexedDB store.
 - `paths/overpass.ts`: the footpath network.
 - `map/`: the Leaflet layers.
 - `ui/`: the panels and file handling.

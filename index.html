@@ -26,6 +26,7 @@
           <button id="recording-btn" type="button" title="Show a GPS recording of the walk for reference">Add recording</button>
           <button id="export-btn" type="button" class="strong" title="Save the fixed route as GPX" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export GPX ▾</button>
         </div>
+        <button id="library-btn" type="button" title="All the routes you've worked on">My routes</button>
         <div class="btn-group">
           <button id="undo-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
           <button id="redo-btn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
@@ -44,8 +45,12 @@
           <b>Track + route points</b>
           <small id="export-route-note">Also adds your points as a route, for apps that rebuild a route from its points.</small>
         </button>
+        <button id="export-folder" type="button" role="menuitem" data-export="folder" hidden>
+          <b id="export-folder-title">Save in your GPX folder</b>
+          <small>Track only, saved next to the original file.</small>
+        </button>
       </div>
-      <input id="open-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
+      <input id="open-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden />
       <input id="recording-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
     </header>
 
@@ -206,6 +211,27 @@
           <button value="save" type="submit" class="primary">Save</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="library" class="dialog library" aria-labelledby="lib-title">
+      <div class="lib-head">
+        <h2 id="lib-title">My routes</h2>
+        <button id="lib-close" type="button" class="quiet icon" aria-label="Close">✕</button>
+      </div>
+      <div class="lib-actions">
+        <button id="lib-import" type="button" class="primary">Import GPX files…</button>
+        <button id="lib-new" type="button">Draw a new route</button>
+      </div>
+      <section id="lib-folder" class="lib-folder" hidden>
+        <div class="lib-folder-head">
+          <span id="lib-folder-text"></span>
+          <button id="lib-folder-btn" type="button"></button>
+          <button id="lib-folder-forget" type="button" class="quiet" hidden>Forget folder</button>
+        </div>
+        <ul id="lib-folder-files" class="lib-files"></ul>
+      </section>
+      <ul id="lib-list" class="lib-list"></ul>
+      <p class="lib-note">Routes are kept in this browser on this device. Export them to keep a copy elsewhere.</p>
     </dialog>
 
     <dialog id="wpt-dialog" class="dialog">

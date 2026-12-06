@@ -1431,3 +1431,185 @@ kbd {
 .dialog-actions .grow {
   flex: 1;
 }
+
+/* ---------- my routes ---------- */
+.dialog.library {
+  width: min(560px, calc(100% - 24px));
+  max-height: min(720px, calc(100% - 32px));
+  padding: 18px 20px 14px;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+.dialog.library[open] {
+  display: flex;
+}
+.lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lib-folder {
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.lib-folder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lib-folder-head span {
+  flex: 1 1 200px;
+  line-height: 1.35;
+}
+.lib-files {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 132px;
+  overflow: auto;
+}
+.lib-files:empty {
+  display: none;
+}
+.lib-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.lib-list {
+  list-style: none;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: auto;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lib-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.lib-item.current {
+  border-color: var(--route);
+  box-shadow: inset 4px 0 0 var(--route);
+}
+.lib-open {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  white-space: normal;
+}
+.lib-open b {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-meta {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.lib-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+.lib-acts button {
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  padding: 6px 7px;
+}
+.lib-acts button:hover:not(:disabled) {
+  border-color: var(--rule);
+}
+.lib-empty {
+  color: var(--ink-2);
+  font-size: 14px;
+  padding: 14px 4px;
+}
+.lib-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--rule);
+  color: var(--ink);
+}
+.chip.todo {
+  background: #f1e3ec;
+  color: #8a1157;
+}
+.chip.check {
+  background: #fde6d8;
+  color: #9a3a06;
+}
+.chip.busy {
+  background: #dcefef;
+  color: #0a5f60;
+}
+.chip.done {
+  background: #dfeedd;
+  color: #2c6a2a;
+}
+.chip.exported {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--ink-2);
+}
+@media (max-width: 640px) {
+  .dialog.library {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100% - 24px);
+    margin-bottom: 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .lib-item {
+    flex-direction: column;
+    gap: 0;
+  }
+  .lib-acts {
+    padding: 0 6px 6px;
+  }
+}

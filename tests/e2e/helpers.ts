@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export const FIXTURE = resolve('tests/fixtures/nayland-19.gpx');
+const BLANK_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+  'base64',
+);
 
 /**
  * Fake routing server: returns a path with a small dog-leg between the two points, so
@@ -59,6 +63,10 @@ export async function mockServers(page: Page, opts: { failEvery?: number; footpa
       body: JSON.stringify({ elevation: lats.map((l) => 20 + Math.round(Math.sin((l - 51.96) * 600) * 15)) }),
     });
   });
+  // Map tiles: a blank image, so tests don't load real tiles (slow, and unfair on free tile servers).
+  await page.route(/tile\.openstreetmap\.org|tile\.opentopomap\.org|arcgisonline\.com|api\.os\.uk/, (route) =>
+    route.fulfill({ contentType: 'image/png', body: BLANK_PNG }),
+  );
   await page.route('https://overpass.kumi.systems/**', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ elements: [] }) }),
   );

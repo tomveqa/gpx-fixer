@@ -14,6 +14,7 @@ import {
   newWaypointId,
   removeWaypoint,
   updateWaypoint,
+  gpxWaypoints,
   importWaypoints,
   waypointsOf,
   WAYPOINT_TYPES,
@@ -52,9 +53,12 @@ import { defaultTileCache } from './paths/tileCache';
 import { PROFILES, Router } from './routing/brouter';
 import { ElevationService } from './elevation/elevation';
 import { kv } from './storage/db';
+import { Library, newRouteId, type RouteRecord } from './library/library';
+import { GpxFolder } from './library/folder';
+import { setupLibraryPanel } from './ui/libraryPanel';
 import { Snapper } from './routing/snapper';
 import { $, button, dist, getUnits, h, setUnits, toast, type Action } from './ui/dom';
-import { baseName, exportGpx, readFile } from './ui/fileIO';
+import { baseName, exportGpx, fixedFileName, gpxText, readFile } from './ui/fileIO';
 import { Panel } from './ui/panel';
 
 const POINT_SNAP_M = 25;
@@ -370,8 +374,56 @@ store.subscribe((reason) => {
   if (reason !== 'view') snapper.sync();
   if (reason !== 'view') scheduleElevation(reason === 'load' ? 0 : 1200);
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => store.saveSession(), 600);
+  saveTimer = window.setTimeout(persist, 600);
 });
+
+// ---------- my routes (library) ----------
+const library = new Library(kv<RouteRecord>('routes'));
+const folder = new GpxFolder(kv<unknown>('handles'));
+
+/** Saves the open route: quickly to this tab's session, and into "My routes". */
+function persist(): void {
+  window.clearTimeout(saveTimer);
+  store.saveSession();
+  const rec = store.toRecord();
+  if (rec) void library.save(rec).then(renderLibraryIfOpen, () => undefined);
+}
+
+const libraryPanel = setupLibraryPanel({
+  store,
+  library,
+  folder,
+  persist,
+  openRecord,
+  importFiles,
+  drawNewRoute,
+  exportOpen: () => exportRoute(false),
+  closeOpen: () => {
+    store.reference = null;
+    store.load(emptyRoute());
+    store.saveSession();
+  },
+});
+function renderLibraryIfOpen(): void {
+  libraryPanel.renderIfOpen();
+}
+
+function recordFromGpx(text: string, fileName: string, updatedAt = Date.now()): RouteRecord {
+  const g = parseGpx(text, baseName(fileName));
+  const route = { ...routeFromPoints(g.name, g.points), waypoints: importWaypoints(g.waypoints, g.points) };
+  return { id: newRouteId(), name: g.name, route, reference: null, updatedAt, exportedAt: null, dirty: false, fileName };
+}
+
+/** Opens a route from "My routes" (saving the one that was open). */
+function openRecord(rec: RouteRecord): void {
+  persist();
+  store.reference = rec.reference;
+  store.load(rec.route, rec);
+  const pts = rec.route.anchors.length ? rec.route.anchors : (rec.reference?.points ?? []);
+  routeLayer.fitTo(pts);
+  loadPathsAround(pts);
+  persist();
+}
 
 function renderChrome(): void {
   const has = store.hasRoute;
@@ -559,7 +611,7 @@ const walking = setupWalking({
     if (continueRoute) {
       store.commit(joinRoutes(store.route, walk, follow));
     } else {
-      if (store.dirty && store.hasRoute && !confirm(`Replace “${store.route.name}”? Your changes haven’t been exported.`)) return false;
+      persist();
       const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
       store.reference = null;
       store.load({ ...walk, name: `Walk ${day}` });
@@ -694,27 +746,44 @@ $('rangebar').addEventListener('click', (e) => {
 // ---------- files ----------
 async function openRouteFile(file: File): Promise<void> {
   try {
-    const g = parseGpx(await readFile(file), baseName(file.name));
-    if (store.dirty && store.hasRoute && !confirm(`Replace “${store.route.name}”? Your changes haven’t been exported.`)) return;
-    const route = {
-      ...routeFromPoints(g.name, g.points),
-      waypoints: importWaypoints(g.waypoints, g.points),
-    };
-    store.reference = null;
-    store.load(route);
-    routeLayer.fitTo(route.anchors);
-    loadPathsAround(route.anchors);
+    const rec = recordFromGpx(await readFile(file), file.name);
+    openRecord(rec);
+    const route = rec.route;
     const dense = route.segments.some((s) => s.mode === 'recording');
     toast(
       dense
-        ? `Opened “${g.name}”. It’s a detailed track, so it’s been kept as recorded.`
-        : `Opened “${g.name}” with ${route.anchors.length} points. Press “Snap all to paths” to fix it.`,
+        ? `Opened “${rec.name}”. It’s a detailed track, so it’s been kept as recorded.`
+        : `Opened “${rec.name}” with ${route.anchors.length} points. Press “Snap all to paths” to fix it.`,
       'info',
       5000,
     );
   } catch (e) {
     toast(e instanceof GpxError ? e.message : 'Couldn’t open that file.', 'error', 5000);
   }
+}
+
+/** Several files go into "My routes"; the first one is opened. One file is just opened. */
+async function importFiles(files: File[]): Promise<void> {
+  if (files.length === 1) return openRouteFile(files[0]);
+  const now = Date.now();
+  const added: RouteRecord[] = [];
+  const failed: string[] = [];
+  for (const [i, f] of files.entries()) {
+    try {
+      const rec = recordFromGpx(await readFile(f), f.name, now - i); // keeps the files' order in the list
+      await library.save(rec);
+      added.push(rec);
+    } catch {
+      failed.push(f.name);
+    }
+  }
+  if (added.length) openRecord(added[0]);
+  toast(
+    `Added ${added.length} route${added.length === 1 ? '' : 's'} to My routes.${failed.length ? ` Couldn’t read: ${failed.join(', ')}.` : ''}`,
+    failed.length ? 'error' : 'info',
+    6000,
+  );
+  renderLibraryIfOpen();
 }
 
 async function openRecordingFile(file: File): Promise<void> {
@@ -742,8 +811,8 @@ $('open-btn').addEventListener('click', () => openInput.click());
 $('empty-open').addEventListener('click', () => openInput.click());
 $('recording-btn').addEventListener('click', () => recInput.click());
 openInput.addEventListener('change', () => {
-  const f = openInput.files?.[0];
-  if (f) void openRouteFile(f);
+  const files = [...(openInput.files ?? [])];
+  if (files.length) void importFiles(files);
   openInput.value = '';
 });
 recInput.addEventListener('change', () => {
@@ -751,12 +820,15 @@ recInput.addEventListener('change', () => {
   if (f) void openRecordingFile(f);
   recInput.value = '';
 });
-$('empty-draw').addEventListener('click', () => {
+$('empty-draw').addEventListener('click', drawNewRoute);
+function drawNewRoute(): void {
+  persist();
+  store.reference = null;
   store.load(emptyRoute('New route'));
   store.setMode('draw');
   loadVisiblePaths();
   toast('Zoom to where the walk starts, then tap the map to place points.');
-});
+}
 
 // ---------- export ----------
 const exportMenu = $('export-menu');
@@ -767,6 +839,8 @@ function setExportMenu(open: boolean): void {
   const b = $('export-btn').getBoundingClientRect();
   exportMenu.style.top = `${b.bottom + 6}px`;
   exportMenu.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - exportMenu.offsetWidth - 8))}px`;
+  $('export-folder').hidden = !folder.ready || !folder.name;
+  $('export-folder-title').textContent = `Save in “${folder.name}”`;
   const n = store.route.anchors.length;
   $('export-route-note').textContent = `Also adds your ${n} points as a route, for apps that rebuild a route from its points.`;
   exportMenu.querySelector<HTMLButtonElement>('button')?.focus();
@@ -782,28 +856,33 @@ exportMenu.addEventListener('click', (e) => {
   const kind = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-export]')?.dataset.export;
   if (!kind) return;
   setExportMenu(false);
-  void exportRoute(kind === 'route');
+  void exportRoute(kind === 'route', kind === 'folder');
 });
 
-async function exportRoute(withRoutePoints: boolean): Promise<void> {
+async function exportRoute(withRoutePoints: boolean, toFolder = false): Promise<void> {
   const r = store.route;
   const pending = r.segments.filter((s) => s.status === 'pending').length;
   const toCheck = r.segments.filter((s) => s.status === 'flagged').length;
   if (pending && !confirm(`${pending} section(s) are still being snapped. Export anyway?`)) return;
   if (toCheck && !confirm(`${toCheck} section(s) still need checking. Export anyway?`)) return;
-  const waypoints = waypointsOf(r).map((w) => ({
-    lat: w.lat,
-    lon: w.lon,
-    name: w.name || WAYPOINT_TYPES[w.type].label,
-    sym: WAYPOINT_TYPES[w.type].sym,
-    type: WAYPOINT_TYPES[w.type].label,
-  }));
-  const res = await exportGpx(r.name, routeLine(r), withRoutePoints ? { routePoints: r.anchors, waypoints } : { waypoints });
-  if (res !== 'cancelled') {
-    store.dirty = false;
-    store.saveSession();
-    toast(res === 'shared' ? 'Exported.' : `Exported “${r.name} (fixed).gpx” to your downloads.`);
+  const waypoints = gpxWaypoints(r);
+  const extras = withRoutePoints ? { routePoints: r.anchors, waypoints } : { waypoints };
+  if (toFolder) {
+    try {
+      await folder.write(fixedFileName(r.name), gpxText(r.name, routeLine(r), extras));
+      toast(`Saved “${fixedFileName(r.name)}” in your “${folder.name}” folder.`);
+    } catch {
+      toast('Couldn’t save into the folder. Reconnect it from My routes, or export to downloads.', 'error', 6000);
+      return;
+    }
+  } else {
+    const res = await exportGpx(r.name, routeLine(r), extras);
+    if (res === 'cancelled') return;
+    toast(res === 'shared' ? 'Exported.' : `Exported “${fixedFileName(r.name)}” to your downloads.`);
   }
+  store.dirty = false;
+  store.exportedAt = Date.now();
+  persist();
 }
 
 // ---------- optimise points ----------
@@ -937,11 +1016,11 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   stage.classList.remove('drop-target');
-  const f = e.dataTransfer?.files?.[0];
-  if (!f) return;
+  const files = [...(e.dataTransfer?.files ?? [])];
+  if (!files.length) return;
   // A dropped file becomes the recording when a route is already open and the user holds Shift.
-  if (e.shiftKey && store.hasRoute) void openRecordingFile(f);
-  else void openRouteFile(f);
+  if (e.shiftKey && store.hasRoute) void openRecordingFile(files[0]);
+  else void importFiles(files);
 });
 
 // ---------- settings ----------
@@ -1014,19 +1093,20 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('beforeunload', (e) => {
-  store.saveSession();
-  if (store.dirty && store.hasRoute) e.preventDefault();
-});
+// Everything is kept in My routes, so closing the tab loses nothing.
+window.addEventListener('beforeunload', persist);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && persist());
 
 // ---------- start ----------
 if (store.restoreSession()) {
   routeLayer.fitTo(store.route.anchors);
   loadPathsAround(store.route.anchors);
+  persist(); // (a route saved before My routes existed joins it here)
   toast(`Carried on from where you left off: “${store.route.name}”.`);
 } else {
   store.emit('load');
 }
+void folder.restore();
 
 // Test hook for automated checks (harmless in production).
 (window as unknown as { __gpxFixer: unknown }).__gpxFixer = { store, map, paths };

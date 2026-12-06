@@ -1,8 +1,8 @@
 /** The app's IndexedDB database: saved footpaths, elevations and the routes library. */
 const DB_NAME = 'gpxfixer';
-const DB_VERSION = 2;
-export type StoreName = 'pathTiles' | 'elevation' | 'routes';
-const STORES: StoreName[] = ['pathTiles', 'elevation', 'routes'];
+const DB_VERSION = 3;
+export type StoreName = 'pathTiles' | 'elevation' | 'routes' | 'handles';
+const STORES: StoreName[] = ['pathTiles', 'elevation', 'routes', 'handles'];
 
 let dbp: Promise<IDBDatabase> | null = null;
 

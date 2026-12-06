@@ -19,6 +19,19 @@ export function exportPoints(points: LatLng[]): LatLng[] {
   return allEle ? points : points.map(({ lat, lon }) => ({ lat, lon }));
 }
 
+/** "Nayland 19 (fixed).gpx" */
+export function fixedFileName(name: string): string {
+  return `${safeFileName(name)} (fixed).gpx`;
+}
+
+/** The GPX text that gets exported. */
+export function gpxText(name: string, points: LatLng[], extras: GpxExtras = {}): string {
+  return toGpx(name, exportPoints(points), {
+    ...extras,
+    routePoints: extras.routePoints && exportPoints([...extras.routePoints]),
+  });
+}
+
 /**
  * Saves the route as GPX. On phones the share sheet is used (save to Files/iCloud, or open in
  * AllTrails); on desktop it downloads.
@@ -28,11 +41,8 @@ export async function exportGpx(
   points: LatLng[],
   extras: GpxExtras = {},
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const xml = toGpx(name, exportPoints(points), {
-    ...extras,
-    routePoints: extras.routePoints && exportPoints([...extras.routePoints]),
-  });
-  const fileName = `${safeFileName(name)} (fixed).gpx`;
+  const xml = gpxText(name, points, extras);
+  const fileName = fixedFileName(name);
   const file = new File([xml], fileName, { type: 'application/gpx+xml' });
   const touch = window.matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare?.({ files: [file] })) {
