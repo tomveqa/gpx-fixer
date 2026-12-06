@@ -2,6 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import './styles.css';
 import L from 'leaflet';
 import { Store, type Mode } from './app/store';
+import { setupWalking } from './app/walking';
 import type { LatLng } from './geo/geometry';
 import { optimizableRuns, optimizePoints, type OptimizeResult } from './routing/optimize';
 import { GpxError, parseGpx } from './gpx/parse';
@@ -16,12 +17,14 @@ import {
   emptyRoute,
   insertAnchor,
   isLoop,
+  joinRoutes,
   moveAnchor,
   pendingSnap,
   replaceRangeWithTrace,
   replaceSegment,
   reverseRoute,
   routeFromPoints,
+  routeFromWalk,
   routeLine,
   setSegmentMode,
   setStart,
@@ -107,6 +110,9 @@ function setupLayers(): void {
   if (!map.hasLayer(pathOverlay.group)) pathOverlay.group.addTo(map);
   if (!map.hasLayer(routeLayer.ghost)) routeLayer.ghost.addTo(map);
   if (!map.hasLayer(routeLayer.reference)) routeLayer.reference.addTo(map);
+  // Keep the location buttons below the layers button.
+  const loc = document.querySelector('.loc-ctl');
+  loc?.parentElement?.append(loc);
 }
 map.on('baselayerchange', (e: L.LayersControlEvent) => {
   currentBase = e.layer as L.TileLayer;
@@ -310,6 +316,7 @@ function renderChrome(): void {
     b.setAttribute('aria-pressed', String(b.dataset.mode === store.mode));
   });
   $('modebar').hidden = !has && store.mode !== 'draw';
+  walking?.render();
   ($('map').parentElement as HTMLElement).dataset.mode = store.mode;
   renderRangeBar();
 }
@@ -466,6 +473,40 @@ function addViaPoint(i: number): void {
 function drawAt(p: LatLng): void {
   store.commit(appendAnchor(store.route, snapPoint(p), store.settings.autoSnap));
 }
+
+// ---------- my location & recording a walk ----------
+const walking = setupWalking({
+  store,
+  map,
+  drawAt,
+  finishWalk(points, follow, continueRoute) {
+    const walk = routeFromWalk(store.route.name, points, follow);
+    if (continueRoute) {
+      store.commit(joinRoutes(store.route, walk, follow));
+    } else {
+      if (store.dirty && store.hasRoute && !confirm(`Replace “${store.route.name}”? Your changes haven’t been exported.`)) return false;
+      const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      store.reference = null;
+      store.load({ ...walk, name: `Walk ${day}` });
+    }
+    if (follow) {
+      // Show the walk itself in purple, to compare against and copy from.
+      store.reference = { name: 'Your walk', points };
+      routeLayer.renderReference(points);
+      store.emit('view');
+      loadPathsAround(points);
+    }
+    routeLayer.fitTo(store.route.anchors);
+    toast(
+      follow
+        ? 'Putting your walk onto the mapped paths. Check anything flagged on the route card.'
+        : 'Your walk is now a route. Export it when you’re ready.',
+      'info',
+      5000,
+    );
+    return true;
+  },
+});
 
 map.on('click', (e: L.LeafletMouseEvent) => {
   if (store.mode === 'draw') drawAt({ lat: e.latlng.lat, lon: e.latlng.lng });

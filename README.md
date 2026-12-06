@@ -11,7 +11,12 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
    - **Keep** accepts the new path.
    - **Straight line** puts back the original straight section (for field crossings that aren't mapped).
    - **Add a point** puts a new point in the middle. Drag it onto the path the route should take.
-4. **Export GPX** saves `<name> (fixed).gpx`. On a phone this opens the share sheet, so you can save it to Files/iCloud or open it in AllTrails.
+4. **Optimise points** (optional, on the route card). Once every section follows the paths and nothing needs checking, this finds the fewest points that still make a router follow your exact route. It also puts each point on the path. The route line itself doesn't change. The suggested points appear as yellow diamonds. **Use these points** accepts them, and undo puts the old ones back.
+5. **Export GPX** saves `<name> (fixed).gpx`:
+   - **Track only**: the route line. This is best for following the walk in AllTrails.
+   - **Track + route points**: also adds your points as a GPX route, for apps that rebuild a route from its points.
+
+   On a phone, export opens the share sheet, so you can save the file to Files/iCloud or open it in AllTrails.
 
 ### Editing
 
@@ -26,6 +31,19 @@ Old hand-plotted GPX routes join widely spaced points with straight lines that c
 | Reverse the direction | Tap the start or finish → *Reverse the direction* |
 | Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> |
 
+### Making a route by walking it
+
+The two buttons under the layers button (top right) are for walking:
+
+- **◎ My location** shows where you are and follows you. Drag the map to stop following, and tap again to follow again. In **Draw** mode an **Add my position** button puts a point where you're standing.
+- **● Record a walk** records your walk as a route, either a new one or carrying on the open route. A bar shows the time and distance, with **Pause** and **Finish**. When you finish, you choose:
+  - **Keep as walked**: keeps exactly the line you walked.
+  - **Make it follow the mapped paths**: puts it onto the paths. Your walk stays visible in purple to compare.
+
+The walk is saved as you go, so a reload or a crash doesn't lose it.
+
+**On an iPhone:** web pages can't record while the screen is locked or another app is open. The app keeps the screen awake while you record, which uses battery. For long walks, record in AllTrails or Strava and import the recording afterwards.
+
 ### Using a recording of the walk
 
 If you've walked the route and recorded it (Strava: open the activity on strava.com → **⋯** → **Export GPX**), use **Add recording**. It appears in purple. Select a section and press **Use my recording** to copy exactly what you walked. The route card also shows the *Average gap to recording*, which tells you how closely the fixed route matches where you actually went.
@@ -38,8 +56,13 @@ Where the route runs along a public right of way it gets a coloured edge in the 
 
 The footpath map is downloaded the first time you look at an area and then saved in the browser, so it appears instantly next time, even when the free footpath servers are down. The route card shows when the data for your route was downloaded. **Update footpaths here** downloads a fresh copy, which is useful if a path has changed. Areas older than 60 days update on their own in the background. **Settings → Clear all saved footpaths** deletes the saved copy.
 
+### The route card
+
+Tap the card's header to fold it into a slim bar, so you can see the whole map. Each section (stats, needs checking, key, footpath data & tips) opens and closes on its own. The app remembers both.
+
 ### Settings (⚙)
 
+- **Distances in**: miles (the default) or kilometres. You can also tap the distance on the route card to switch.
 - **New sections follow paths**: sections you draw or change are snapped automatically.
 - **Points jump onto nearby paths**: turn off to place points freely.
 - **Routing style**: *Walking* prefers footpaths; *Shortest* takes any way.
@@ -69,7 +92,8 @@ The code is in `src/`:
 - `gpx/`: GPX reading and writing.
 - `geo/geometry.ts`: distances, projections, simplification.
 - `model/route.ts`: the route model. It holds the anchors and sections, and every edit is a pure function, so undo comes free.
-- `routing/`: the BRouter client, background snapper and change review.
+- `routing/`: the BRouter client, background snapper, change review and *Optimise points*.
+- `location/`: following your position and recording walks.
 - `paths/overpass.ts`: the footpath network.
 - `map/`: the Leaflet layers.
 - `ui/`: the panels and file handling.

@@ -92,6 +92,15 @@
         </div>
       </div>
 
+      <div id="recbar" class="recbar" role="status" hidden>
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span id="rec-time" class="rec-time">0:00</span>
+        <span id="rec-dist" class="rec-dist"></span>
+        <button id="rec-pause" type="button">Pause</button>
+        <button id="rec-finish" type="button" class="primary">Finish</button>
+      </div>
+      <button id="add-here" type="button" class="here-btn" hidden>Add my position</button>
+
       <div id="zoom-hint" class="zoom-hint" hidden>Zoom in to see footpaths</div>
 
       <aside id="card" class="card" aria-label="Route card">
@@ -184,6 +193,14 @@
           <button value="cancel" type="submit" class="quiet">Cancel</button>
           <button value="save" type="submit" class="primary">Save</button>
         </div>
+      </form>
+    </dialog>
+
+    <dialog id="choice" class="dialog choice">
+      <form method="dialog">
+        <h2 id="choice-title"></h2>
+        <div id="choice-text" class="choice-text"></div>
+        <div id="choice-actions" class="choice-actions"></div>
       </form>
     </dialog>
 

@@ -984,3 +984,189 @@ kbd {
   line-height: 1.35;
   color: var(--ink-2);
 }
+
+/* ---------- my location & recording ---------- */
+.loc-ctl {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid rgb(0 0 0 / 0.2) !important;
+  overflow: hidden;
+}
+.loc-ctl button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+}
+.loc-ctl button + button {
+  border-top: 1px solid var(--rule);
+}
+.loc-ctl button:hover {
+  background: var(--paper);
+}
+#locate-btn .core {
+  opacity: 0;
+}
+#locate-btn[data-state='on'],
+#locate-btn[data-state='follow'] {
+  color: #2a7de1;
+}
+#locate-btn[data-state='follow'] .core {
+  opacity: 1;
+}
+.rec-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fail);
+  box-shadow: 0 0 0 3px rgb(215 38 61 / 0.18);
+}
+#record-btn[aria-pressed='true'] .rec-icon {
+  border-radius: 3px;
+  width: 14px;
+  height: 14px;
+}
+.me {
+  display: grid !important;
+  place-items: center;
+  pointer-events: none;
+}
+.me i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2a7de1;
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.15),
+    0 1px 4px rgb(0 0 0 / 0.35);
+  animation: me-pulse 2s ease-out infinite;
+}
+@keyframes me-pulse {
+  0% {
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.15),
+      0 0 0 0 rgb(42 125 225 / 0.45);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.15),
+      0 0 0 14px rgb(42 125 225 / 0);
+  }
+}
+.recbar {
+  position: absolute;
+  z-index: 1001;
+  top: 12px;
+  left: calc(50% + var(--card-w, 0px) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.rec-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--fail);
+  animation: rec-blink 1.2s steps(2, jump-none) infinite;
+}
+.recbar.paused .rec-dot {
+  animation: none;
+  background: #8c9a92;
+}
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.rec-time {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-dist {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: #c9d3cb;
+}
+.recbar button {
+  border-radius: 999px;
+  padding: 7px 13px;
+}
+.recbar button:not(.primary) {
+  background: transparent;
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.35);
+}
+.stage.recording .zoom-hint {
+  top: 64px;
+}
+.here-btn {
+  position: absolute;
+  z-index: 1000;
+  left: calc(50% + var(--card-w, 0px) / 2);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 58px);
+  transform: translateX(-50%);
+  background: #2a7de1;
+  border-color: #1d63bb;
+  color: #fff;
+  border-radius: 999px;
+  padding: 10px 16px;
+  box-shadow: var(--shadow);
+}
+.choice .choice-text p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.choice-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.choice-actions button {
+  padding: 11px 14px;
+  font-size: 15px;
+  white-space: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  .me i,
+  .rec-dot {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .here-btn {
+    bottom: calc(var(--card-h, 48px) + 66px);
+  }
+  .recbar {
+    top: 10px;
+    left: 10px;
+    right: 66px;
+    transform: none;
+    gap: 8px;
+  }
+  .rec-dist {
+    flex: 1;
+  }
+  /* Pinch to zoom; keep the scale and credits above the route card. */
+  .leaflet-control-zoom {
+    display: none;
+  }
+  .leaflet-bottom {
+    bottom: calc(var(--card-h, 48px) + 62px);
+  }
+}

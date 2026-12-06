@@ -77,9 +77,9 @@ export function averageSpacing(points: readonly LatLng[]): number {
  * Sparse (hand-plotted) → every point is an anchor joined by straight segments.
  * Dense (recorded)      → simplified anchors, segments keep the recorded geometry.
  */
-export function routeFromPoints(name: string, points: readonly LatLng[]): Route {
+export function routeFromPoints(name: string, points: readonly LatLng[], opts: { dense?: boolean } = {}): Route {
   const pts = points.map((p) => ({ ...p }));
-  if (pts.length < 2 || averageSpacing(pts) > SPARSE_SPACING_M) {
+  if (pts.length < 2 || (!opts.dense && averageSpacing(pts) > SPARSE_SPACING_M)) {
     return {
       name,
       anchors: pts,
@@ -94,6 +94,36 @@ export function routeFromPoints(name: string, points: readonly LatLng[]): Route 
     segments.push({ mode: 'recording', geometry: pts.slice(idx[k - 1], idx[k] + 1), status: 'ok' });
   }
   return { name, anchors, segments, original: pts };
+}
+
+/** Anchors for a walk that will be snapped to paths: only its bends, so few routing requests. */
+export const WALK_SKETCH_M = 30;
+
+/**
+ * A route from a walk recorded in the app.
+ * follow = false: kept exactly as walked.
+ * follow = true:  a point at each bend, joined by sections waiting to be snapped to the paths.
+ */
+export function routeFromWalk(name: string, points: readonly LatLng[], follow: boolean): Route {
+  const pts = points.map(({ lat, lon }) => ({ lat, lon }));
+  if (!follow) return routeFromPoints(name, pts, { dense: true });
+  const anchors = simplifyIndices(pts, WALK_SKETCH_M).map((i) => pts[i]);
+  return { name, anchors, segments: anchors.slice(1).map((p, i) => pendingSnap(anchors[i], p)), original: pts };
+}
+
+/** Carries route a on with route b, joining a's finish to b's start. */
+export function joinRoutes(a: Route, b: Route, snap: boolean): Route {
+  if (a.anchors.length === 0) return { ...b, name: a.name || b.name };
+  if (b.anchors.length === 0) return a;
+  const end = a.anchors[a.anchors.length - 1];
+  const start = b.anchors[0];
+  const join = haversine(end, start) < 1 ? straightSegment(end, start) : freshSegment(end, start, snap);
+  return {
+    ...a,
+    anchors: [...a.anchors, ...b.anchors],
+    segments: [...a.segments, join, ...b.segments],
+    original: a.original.length ? a.original : a.anchors,
+  };
 }
 
 /** The whole route as one line (what gets exported). */
